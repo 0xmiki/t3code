@@ -1,0 +1,41 @@
+{
+  "name": "@t3tools/canvas",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./document": {
+      "types": "./src/document.ts",
+      "import": "./src/document.ts"
+    },
+    "./geometry": {
+      "types": "./src/geometry.ts",
+      "import": "./src/geometry.ts"
+    },
+    "./render": {
+      "types": "./src/render.ts",
+      "import": "./src/render.ts"
+    },
+    "./history": {
+      "types": "./src/history.ts",
+      "import": "./src/history.ts"
+    },
+    "./editor": {
+      "types": "./src/editor.ts",
+      "import": "./src/editor.ts"
+    },
+    "./agentGuide": {
+      "types": "./src/agentGuide.ts",
+      "import": "./src/agentGuide.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run --config ../../vite.config.ts --dir ."
+  },
+  "dependencies": {
+    "@t3tools/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}
