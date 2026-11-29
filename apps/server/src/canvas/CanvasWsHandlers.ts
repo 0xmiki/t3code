@@ -18,3 +18,13 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.map(({ revision }) => ({ revision }))),
   });
 });
+
+/** The metrics aggregate label for every canvas RPC; RpcInstrumentation spreads it in. */
+export const CANVAS_RPC_AGGREGATES = {
+  [CANVAS_WS_METHODS.subscribeList]: "canvas",
+  [CANVAS_WS_METHODS.subscribe]: "canvas",
+  [CANVAS_WS_METHODS.create]: "canvas",
+  [CANVAS_WS_METHODS.rename]: "canvas",
+  [CANVAS_WS_METHODS.delete]: "canvas",
+  [CANVAS_WS_METHODS.edit]: "canvas",
+} as const;
