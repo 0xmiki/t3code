@@ -1,5 +1,9 @@
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
-import { PullRequestUnavailableError, SourceControlProviderKind } from "@t3tools/contracts";
+import {
+  DisplayError,
+  PullRequestUnavailableError,
+  SourceControlProviderKind,
+} from "@t3tools/contracts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -101,6 +105,7 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as DeviceHost from "../device/DeviceHost.ts";
 import * as DeviceService from "../device/DeviceService.ts";
+import * as DisplayService from "../display/DisplayService.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
@@ -468,6 +473,9 @@ const layerResourceCleanupTest = ResourceCleanupService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       Layer.mock(PreviewManager.PreviewManager)({ close: () => Effect.void }),
+      Layer.mock(DisplayService.DisplayService)({
+        close: () => Effect.fail(new DisplayError({ reason: "not-open" })),
+      }),
       Layer.mock(TerminalManager.TerminalManager)({ close: () => Effect.void }),
     ),
   ),

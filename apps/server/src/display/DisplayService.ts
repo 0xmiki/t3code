@@ -33,6 +33,13 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as ServerConfig from "../config.ts";
 import * as Hyprland from "./hyprland.ts";
 
+export interface DisplayRegion {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface DisplayScreenshot {
   readonly bytes: Uint8Array;
   readonly mimeType: "image/png" | "image/jpeg";
@@ -62,9 +69,11 @@ export class DisplayService extends Context.Service<
       input: { readonly command: string; readonly args: ReadonlyArray<string> },
     ) => Effect.Effect<{ readonly pid: number }, DisplayError>;
     readonly act: (threadId: ThreadId, action: DisplayAction) => Effect.Effect<void, DisplayError>;
+    /** The whole display, or a region of it in display pixels. */
     readonly screenshot: (
       threadId: ThreadId,
       format: "png" | "jpeg",
+      region?: DisplayRegion | undefined,
     ) => Effect.Effect<DisplayScreenshot, DisplayError>;
     /** Closes the display's windows, stops the apps started on it, and removes it. */
     readonly close: (threadId: ThreadId) => Effect.Effect<void, DisplayError>;
@@ -392,15 +401,34 @@ const make = Effect.fn("DisplayService.make")(function* (
     }
   });
 
+  // grim -g takes global layout coordinates; clip the region to the display first.
+  const regionArea = Effect.fn("DisplayService.regionArea")(function* (
+    display: OpenDisplay,
+    region: DisplayRegion,
+  ) {
+    const session = yield* requireHyprland;
+    const output = (yield* monitors(session)).find((monitor) => monitor.name === display.name);
+    const x = Math.min(Math.max(0, Math.round(region.x)), display.width - 1);
+    const y = Math.min(Math.max(0, Math.round(region.y)), display.height - 1);
+    const width = Math.max(1, Math.min(Math.round(region.width), display.width - x));
+    const height = Math.max(1, Math.min(Math.round(region.height), display.height - y));
+    if (!output) return yield* dispatchError(`output ${display.name} is gone`);
+    return {
+      width,
+      height,
+      geometry: `${output.x + x},${output.y + y} ${width}x${height}`,
+    };
+  });
+
   const screenshot = Effect.fn("DisplayService.screenshot")(function* (
     threadId: ThreadId,
     format: "png" | "jpeg",
+    region?: DisplayRegion | undefined,
   ) {
     const display = yield* requireDisplay(threadId);
-    const args =
-      format === "png"
-        ? ["-o", display.name, "-"]
-        : ["-o", display.name, "-t", "jpeg", "-q", "75", "-"];
+    const area = region ? yield* regionArea(display, region) : null;
+    const target = area ? ["-g", area.geometry] : ["-o", display.name];
+    const args = [...target, ...(format === "png" ? [] : ["-t", "jpeg", "-q", "75"]), "-"];
     const bytes = yield* Effect.scoped(
       Effect.gen(function* () {
         const child = yield* spawner.spawn(
@@ -428,8 +456,8 @@ const make = Effect.fn("DisplayService.make")(function* (
     return {
       bytes: new Uint8Array(bytes),
       mimeType: format === "png" ? ("image/png" as const) : ("image/jpeg" as const),
-      width: display.width,
-      height: display.height,
+      width: area?.width ?? display.width,
+      height: area?.height ?? display.height,
     };
   });
 
@@ -504,6 +532,20 @@ const make = Effect.fn("DisplayService.make")(function* (
     close,
   });
 });
+
+/**
+ * Whether agent display tools are offered to threads. Off unless the server runs inside a
+ * Hyprland session; tests and other hosts keep the default.
+ */
+export class DisplayToolsAvailable extends Context.Reference<boolean>(
+  "t3/display/DisplayToolsAvailable",
+  { defaultValue: () => false },
+) {}
+
+export const layerToolsAvailable = Layer.succeed(
+  DisplayToolsAvailable,
+  Hyprland.sessionFromEnv(process.env) !== null,
+);
 
 export const layer = Layer.effect(DisplayService, make());
 export const layerWithEnv = (env: NodeJS.ProcessEnv) => Layer.effect(DisplayService, make(env));

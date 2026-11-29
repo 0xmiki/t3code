@@ -802,7 +802,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   // Above the settings it writes when a theme is applied. Canvases and displays: one store for
   // WebSocket and /mcp.
   Layer.provideMerge(
-    Layer.mergeAll(EnvironmentTheme.layer, CanvasService.layer, DisplayService.layer),
+    Layer.mergeAll(
+      EnvironmentTheme.layer,
+      CanvasService.layer,
+      DisplayService.layer,
+      DisplayService.layerToolsAvailable,
+    ),
   ),
   Layer.provideMerge(layerServerSettings),
   Layer.provideMerge(layerSourceControlProviderRegistry),

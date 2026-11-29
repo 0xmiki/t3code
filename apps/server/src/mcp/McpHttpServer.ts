@@ -118,6 +118,13 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import * as CanvasService from "../canvas/CanvasService.ts";
 import * as CanvasHandlers from "./toolkits/canvas/handlers.ts";
+import * as DisplayService from "../display/DisplayService.ts";
+import * as DisplayHandlers from "./toolkits/display/handlers.ts";
+import {
+  DisplayScreenshotTool,
+  DisplayScreenshotToolkit,
+  DisplayStandardToolkit,
+} from "./toolkits/display/tools.ts";
 import {
   CanvasExportTool,
   CanvasExportToolkit,
@@ -1077,6 +1084,31 @@ const registerCanvasExport = Effect.fn("McpHttpServer.registerCanvasExport")(fun
   );
 });
 
+const registerDisplayScreenshot = Effect.fn("McpHttpServer.registerDisplayScreenshot")(
+  function* () {
+    const displays = yield* DisplayService.DisplayService;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const built = yield* decodeAsAdvertised(DisplayScreenshotToolkit);
+    yield* registerImageTool(
+      DisplayScreenshotTool,
+      (payload) =>
+        built
+          .handle("display_screenshot", payload)
+          .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+      (effect) =>
+        effect.pipe(
+          Effect.provideService(DisplayService.DisplayService, displays),
+          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+        ),
+      "screenshot",
+      (error) =>
+        isOrchestratorMcpFailure(error) || AiError.isAiError(error)
+          ? error.message
+          : "Display screenshot failed.",
+    );
+  },
+);
+
 /**
  * Tools that hand work to another thread's agent: they create it, message it,
  * steer it, or move context into it. Their events name the receiving agent too.
@@ -1281,6 +1313,7 @@ const withToolAnalytics =
 const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set([
   "preview_snapshot",
   "device_screenshot",
+  "display_screenshot",
   "html_preview",
 ]);
 
@@ -1522,6 +1555,11 @@ export const layerHtmlToolkit = Layer.mergeAll(
   imageToolRegistration(registerHtmlPreview(), HtmlHandlers.layerPreview),
 ).pipe(Layer.provide(HtmlRender.layer));
 
+const layerDisplayToolkit = Layer.mergeAll(
+  toolkitRegistration(DisplayStandardToolkit, DisplayHandlers.layerStandard),
+  imageToolRegistration(registerDisplayScreenshot(), DisplayHandlers.layerScreenshot),
+);
+
 const layerCanvasToolkit = Layer.mergeAll(
   toolkitRegistration(CanvasStandardToolkit, CanvasHandlers.layerStandard),
   imageToolRegistration(registerCanvasExport(), CanvasHandlers.layerExport),
@@ -1659,6 +1697,7 @@ export const layerTools = Layer.mergeAll(
   layerHtmlToolkit,
   layerMessageToolkit,
   layerCanvasToolkit,
+  layerDisplayToolkit,
 );
 
 const enabledWhenFallbackClient = {
