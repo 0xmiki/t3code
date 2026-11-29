@@ -249,6 +249,9 @@ SDispatchResult T3Display::resize(std::string args) {
     it->second.rule.m_scale       = mode->scale;
     auto rule                     = it->second.rule;
     Config::monitorRuleMgr()->add(std::move(rule));
+    // Rules apply on the next frame, and an idle headless output may not draw one.
+    if (const auto monitor = g_pCompositor->getMonitorFromName(parts[0]))
+        g_pCompositor->scheduleFrameForMonitor(monitor);
     return {};
 }
 
@@ -325,6 +328,8 @@ void T3Display::initDisplays() {
     g_listeners.push_back(bus.config.reloaded.listen([] {
         for (const auto& [name, display] : g_displays)
             applyRules(name, display);
+        for (const auto& monitor : g_pCompositor->m_monitors)
+            g_pCompositor->scheduleFrameForMonitor(monitor);
     }));
 
     // Windows from processes launched with T3_DISPLAY=<name> (including later dialogs) open on

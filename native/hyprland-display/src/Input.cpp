@@ -10,6 +10,8 @@
 #include <hyprland/src/helpers/Monitor.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
@@ -26,12 +28,14 @@ namespace {
 
     // After an injection the agent's surface keeps the seat's focus, because apps finish menus
     // and shortcuts asynchronously. The user's next real input takes it back before delivery.
-    bool g_pointerLease  = false;
-    bool g_keyboardLease = false;
+    bool         g_pointerLease  = false;
+    bool         g_keyboardLease = false;
+    PHLWINDOWREF g_keyboardTarget;
 
     void endLease() {
         if (g_keyboardLease) {
             g_keyboardLease = false;
+            g_keyboardTarget.reset();
             g_pSeatManager->setKeyboardFocus(Desktop::focusState()->surface());
             g_pSeatManager->sendKeyboardMods(g_pInputManager->getModsFromAllKBs(), 0, 0, 0);
         }
@@ -125,15 +129,27 @@ namespace {
         return std::nullopt;
     }
 
-    SDispatchResult sendStrokes(const PHLWINDOW& window, const std::vector<SKeyStroke>& strokes, uint32_t extraMods) {
-        const auto keyboard = g_pSeatManager->m_keyboard.lock();
-        if (!keyboard)
-            return fail("no keyboard");
-        const auto shiftIndex = xkb_keymap_mod_get_index(keyboard->m_xkbKeymap, XKB_MOD_NAME_SHIFT);
-        const auto shiftMask  = shiftIndex == XKB_MOD_INVALID ? 0u : (1u << shiftIndex);
+    // Gives the window the seat's keyboard focus, like a click on it would.
+    void focusKeyboard(const PHLWINDOW& window) {
         activate(window);
         g_pSeatManager->setKeyboardFocus(window->wlSurface()->resource());
-        auto time = nowMs();
+        g_keyboardLease  = true;
+        g_keyboardTarget = window;
+    }
+
+    bool holdsKeyboard(const PHLWINDOW& window) {
+        return g_keyboardLease && g_keyboardTarget.lock() == window;
+    }
+
+    void deliverStrokes(const PHLWINDOW& window, const std::vector<SKeyStroke>& strokes, uint32_t extraMods) {
+        const auto keyboard = g_pSeatManager->m_keyboard.lock();
+        if (!keyboard || !window->m_isMapped)
+            return;
+        if (!holdsKeyboard(window))
+            focusKeyboard(window);
+        const auto shiftIndex = xkb_keymap_mod_get_index(keyboard->m_xkbKeymap, XKB_MOD_NAME_SHIFT);
+        const auto shiftMask  = shiftIndex == XKB_MOD_INVALID ? 0u : (1u << shiftIndex);
+        auto       time       = nowMs();
         for (const auto& stroke : strokes) {
             g_pSeatManager->sendKeyboardMods(extraMods | (stroke.shift ? shiftMask : 0), 0, 0, 0);
             g_pSeatManager->sendKeyboardKey(time, stroke.keycode - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
@@ -141,7 +157,46 @@ namespace {
             time += 2;
         }
         g_pSeatManager->sendKeyboardMods(0, 0, 0, 0);
-        g_keyboardLease = true;
+    }
+
+    struct SPendingStrokes {
+        PHLWINDOWREF            window;
+        std::vector<SKeyStroke> strokes;
+        uint32_t                extraMods = 0;
+    };
+    std::vector<SPendingStrokes> g_pending;
+    SP<CEventLoopTimer>          g_pendingTimer;
+
+    // Apps such as Chromium drop keys that arrive in the same instant as keyboard focus, so a
+    // window that doesn't hold focus yet gets it now and its keys a moment later.
+    constexpr auto FOCUS_SETTLE = std::chrono::milliseconds(150);
+
+    SDispatchResult sendStrokes(const PHLWINDOW& window, const std::vector<SKeyStroke>& strokes, uint32_t extraMods) {
+        if (!g_pSeatManager->m_keyboard.lock())
+            return fail("no keyboard");
+        if (holdsKeyboard(window) && g_pending.empty()) {
+            deliverStrokes(window, strokes, extraMods);
+            return {};
+        }
+        if (!holdsKeyboard(window))
+            focusKeyboard(window);
+        g_pending.push_back({window, strokes, extraMods});
+        if (!g_pendingTimer) {
+            g_pendingTimer = makeShared<CEventLoopTimer>(
+                FOCUS_SETTLE,
+                [](SP<CEventLoopTimer> self, void*) {
+                    auto batches = std::move(g_pending);
+                    g_pending.clear();
+                    g_pEventLoopManager->removeTimer(self);
+                    g_pendingTimer.reset();
+                    for (const auto& batch : batches) {
+                        if (const auto target = batch.window.lock())
+                            deliverStrokes(target, batch.strokes, batch.extraMods);
+                    }
+                },
+                nullptr);
+            g_pEventLoopManager->addTimer(g_pendingTimer);
+        }
         return {};
     }
 
@@ -185,6 +240,8 @@ SDispatchResult T3Display::click(std::string args) {
     const auto  button            = name == "right" ? BTN_RIGHT : name == "middle" ? BTN_MIDDLE : BTN_LEFT;
     const int   count             = parts.size() > 4 ? std::clamp(std::atoi(parts[4].c_str()), 1, 3) : 1;
     setKeyboardWindow(monitor->m_name, target.window);
+    if (!holdsKeyboard(target.window))
+        focusKeyboard(target.window);
     withPointerAt(target, [&](uint32_t time) {
         g_pSeatManager->sendPointerMotion(time, target.local);
         g_pSeatManager->sendPointerFrame();
@@ -328,6 +385,11 @@ void T3Display::initInput() {
 }
 
 void T3Display::exitInput() {
+    // A timer firing after unload would call into unmapped code.
+    if (g_pendingTimer)
+        g_pEventLoopManager->removeTimer(g_pendingTimer);
+    g_pendingTimer.reset();
+    g_pending.clear();
     endLease();
     g_listeners.clear();
 }
