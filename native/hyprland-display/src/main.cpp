@@ -57,6 +57,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     const std::vector<std::pair<std::string, std::function<SDispatchResult(std::string)>>> dispatchers = {
         {"t3display:create", T3Display::create}, {"t3display:resize", T3Display::resize}, {"t3display:remove", T3Display::remove},
+        {"t3display:claim", T3Display::claim},
         {"t3display:click", T3Display::click},   {"t3display:scroll", T3Display::scroll}, {"t3display:drag", T3Display::drag},
         {"t3display:type", T3Display::type},     {"t3display:key", T3Display::key},
     };

@@ -26,6 +26,7 @@ namespace T3Display {
     SDispatchResult create(std::string args);
     SDispatchResult resize(std::string args);
     SDispatchResult remove(std::string args);
+    SDispatchResult claim(std::string args);
     void            activate(const PHLWINDOW& window);
     void            setKeyboardWindow(const std::string& display, const PHLWINDOW& window);
     PHLWINDOW       keyboardWindow(const PHLMONITOR& monitor);

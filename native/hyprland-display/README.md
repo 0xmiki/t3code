@@ -24,13 +24,14 @@ All commands are dispatchers: `hyprctl dispatch t3display:<command> <args>`. Coo
 | `create` | `T3-<id>,WxH[@HZ][,SCALE]`                  | Adds a headless output on its own workspace, far from the user's screens  |
 | `resize` | `T3-<id>,WxH[@HZ][,SCALE]`                  | Changes its mode                                                          |
 | `remove` | `T3-<id>`                                   | Removes it; fails while windows are open, then restores the user's cursor |
+| `claim`  | `T3-<id>,PID`                               | Windows of PID and its descendants open on the display                    |
 | `click`  | `T3-<id>,x,y[,left\|right\|middle[,count]]` | Clicks the window under the point; it becomes the keyboard target         |
 | `scroll` | `T3-<id>,x,y,clicks`                        | Wheel clicks; positive scrolls down                                       |
 | `drag`   | `T3-<id>,x1,y1,x2,y2`                       | Left-button drag inside the window under the start point                  |
 | `type`   | `T3-<id>,text`                              | Types into the last clicked window, else the newest one                   |
 | `key`    | `T3-<id>,MODS,KEY`                          | One key with modifiers, e.g. `T3-a1,CTRL SHIFT,t` or `T3-a1,,Return`      |
 
-Start apps with `T3_DISPLAY=T3-<id>` in their environment. Their windows, including later dialogs, open on that display without taking focus.
+Start agent apps held (e.g. blocked on a pipe), `claim` their PID, then let them run: their windows, including later dialogs and popups, open on the display without taking focus. A start time recorded with the claim stops a recycled PID from inheriting it. `T3_DISPLAY=T3-<id>` in the environment is a fallback for apps that keep `/proc/<pid>/environ` intact; Chromium does not.
 
 ## What it changes in Hyprland
 

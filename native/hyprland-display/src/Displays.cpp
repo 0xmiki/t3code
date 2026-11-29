@@ -16,6 +16,8 @@
 #include <aquamarine/backend/Backend.hpp>
 
 #include <cmath>
+#include <fstream>
+#include <sstream>
 #include <map>
 
 using namespace T3Display;
@@ -33,6 +35,26 @@ namespace {
 
     std::map<std::string, SDisplay>     g_displays;
     std::map<std::string, PHLWINDOWREF> g_keyboardWindows;
+    struct SClaim {
+        std::string display;
+        uint64_t    startTime = 0;
+    };
+    std::map<int64_t, SClaim> g_claims;
+
+    // Start time from /proc/<pid>/stat, so a recycled PID never inherits a claim.
+    uint64_t processStartTime(int64_t pid) {
+        std::ifstream stat(std::format("/proc/{}/stat", pid));
+        std::string   line;
+        if (!std::getline(stat, line) || line.rfind(')') == std::string::npos)
+            return 0;
+        std::istringstream fields(line.substr(line.rfind(')') + 2));
+        std::string        field;
+        for (int i = 3; i <= 22 && fields >> field; i++) {
+            if (i == 22)
+                return std::stoull(field);
+        }
+        return 0;
+    }
     std::vector<CHyprSignalListener> g_listeners;
     std::optional<Vector2D>          g_cursorToRestore;
 
@@ -114,7 +136,15 @@ namespace {
         }
     }
 
+    // Processes claimed for a display, and everything they spawn, open their windows there.
+    // Environment alone isn't enough: Chromium overwrites /proc/<pid>/environ.
     PHLMONITOR targetDisplayFor(const PHLWINDOW& window) {
+        int64_t pid = window->getPID();
+        for (int depth = 0; pid > 1 && depth < 32; depth++) {
+            if (const auto it = g_claims.find(pid); it != g_claims.end() && it->second.startTime == processStartTime(pid))
+                return displayMonitor(it->second.display);
+            pid = getPPIDof(pid);
+        }
         const auto env = window->getEnv();
         const auto it  = env.find("T3_DISPLAY");
         return it == env.end() ? nullptr : displayMonitor(it->second);
@@ -222,6 +252,25 @@ SDispatchResult T3Display::resize(std::string args) {
     return {};
 }
 
+// t3display:claim T3-<id>,PID — windows of PID and its descendants open on the display.
+SDispatchResult T3Display::claim(std::string args) {
+    const auto parts = splitArgs(args, 2);
+    if (parts.size() != 2 || !g_displays.contains(parts[0]))
+        return fail("expected an existing display and a PID");
+    int64_t pid = 0;
+    try {
+        pid = std::stoll(parts[1]);
+    } catch (...) { return fail("PID must be a number"); }
+    if (pid <= 1)
+        return fail("PID must be a number");
+    const auto startTime = processStartTime(pid);
+    if (startTime == 0)
+        return fail("no such process");
+    std::erase_if(g_claims, [](const auto& claim) { return claim.second.startTime != processStartTime(claim.first); });
+    g_claims[pid] = {parts[0], startTime};
+    return {};
+}
+
 // t3display:remove T3-<id>. Close the display's windows first: Hyprland moves whatever is left
 // on a removed output onto the user's screen.
 SDispatchResult T3Display::remove(std::string args) {
@@ -243,6 +292,7 @@ SDispatchResult T3Display::remove(std::string args) {
 
     g_displays.erase(name);
     g_keyboardWindows.erase(name);
+    std::erase_if(g_claims, [&](const auto& claim) { return claim.second.display == name; });
     dropWorkspaceRule(name);
     std::erase_if(Config::monitorRuleMgr()->allMut(), [&](const auto& rule) { return rule.m_name == name; });
     if (!monitor || !monitor->m_createdByUser)
