@@ -136,6 +136,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as CanvasWsHandlers from "./canvas/CanvasWsHandlers.ts";
+import * as DisplayWsHandlers from "./display/DisplayWsHandlers.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -754,8 +755,12 @@ type SplitWsRpc = Extract<
 >;
 const isSplitWsRpc = (rpc: ServerWsRpc): rpc is SplitWsRpc =>
   SPLIT_WS_RPC_PREFIXES.some((prefix) => rpc._tag.startsWith(`${prefix}.`));
-type CanvasWsRpc = Extract<ServerWsRpc, { readonly _tag: `canvas.${string}` }>;
-const isCanvasWsRpc = (rpc: ServerWsRpc): rpc is CanvasWsRpc => rpc._tag.startsWith("canvas.");
+type CanvasWsRpc = Extract<
+  ServerWsRpc,
+  { readonly _tag: `canvas.${string}` | `display.${string}` }
+>;
+const isCanvasWsRpc = (rpc: ServerWsRpc): rpc is CanvasWsRpc =>
+  rpc._tag.startsWith("canvas.") || rpc._tag.startsWith("display.");
 const isOtherWsRpc = (rpc: ServerWsRpc): rpc is Exclude<ServerWsRpc, SplitWsRpc | CanvasWsRpc> =>
   !isSplitWsRpc(rpc) && !isCanvasWsRpc(rpc);
 const serverWsRpcs = Array.from(ServerWsRpcGroup.requests.values());
@@ -1514,7 +1519,10 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
-      const canvasHandlers = yield* CanvasWsHandlers.make;
+      const canvasHandlers = {
+        ...(yield* CanvasWsHandlers.make),
+        ...(yield* DisplayWsHandlers.make),
+      };
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.

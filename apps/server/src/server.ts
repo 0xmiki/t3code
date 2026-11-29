@@ -121,6 +121,7 @@ import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as CanvasService from "./canvas/CanvasService.ts";
+import * as DisplayService from "./display/DisplayService.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as ServerOwnership from "./serverOwnership.ts";
@@ -798,8 +799,11 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   Layer.provideMerge(SecretCheck.layer),
   Layer.provideMerge(SecretResolver.layer),
-  // Above the settings it writes when a theme is applied. Canvases: one store for WebSocket and /mcp.
-  Layer.provideMerge(Layer.merge(EnvironmentTheme.layer, CanvasService.layer)),
+  // Above the settings it writes when a theme is applied. Canvases and displays: one store for
+  // WebSocket and /mcp.
+  Layer.provideMerge(
+    Layer.mergeAll(EnvironmentTheme.layer, CanvasService.layer, DisplayService.layer),
+  ),
   Layer.provideMerge(layerServerSettings),
   Layer.provideMerge(layerSourceControlProviderRegistry),
   Layer.provideMerge(layerGit),

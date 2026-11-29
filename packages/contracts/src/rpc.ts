@@ -43,6 +43,7 @@ import {
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import { CanvasRpcGroup } from "./canvas.ts";
+import { DisplayRpcGroup } from "./display.ts";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -2769,4 +2770,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 )
   .merge(CanvasRpcGroup)
+  .merge(DisplayRpcGroup)
   .middleware(RpcScopeAuthorization);

@@ -12,6 +12,7 @@ import {
   authScopeRequiredResponse,
   type AuthEnvironmentScope,
   type CANVAS_WS_METHODS,
+  type DISPLAY_WS_METHODS,
   type EnvironmentId,
   type ClientGuardedRpcTag,
   ORCHESTRATION_V2_WS_METHODS,
@@ -90,7 +91,8 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.terminalAttach
   | typeof WS_METHODS.terminalObserve
   | typeof CANVAS_WS_METHODS.subscribeList
-  | typeof CANVAS_WS_METHODS.subscribe;
+  | typeof CANVAS_WS_METHODS.subscribe
+  | typeof DISPLAY_WS_METHODS.subscribe;
 
 export type EnvironmentStreamCommandRpcTag =
   | typeof WS_METHODS.chatGptHandoffSubscribe
