@@ -151,6 +151,17 @@ const screen: CanvasNode = {
 };
 
 describe("CanvasEditor", () => {
+  it("pans sideways on Shift+wheel", () => {
+    const { editor } = setup();
+    editor.wheel({ x: 0, y: 0, deltaX: 0, deltaY: 50, zoom: false, horizontal: true });
+    expect(editor.getSnapshot().viewport).toMatchObject({ x: 50, y: 0 });
+    // Platforms that already turned Shift+wheel sideways are left alone.
+    editor.wheel({ x: 0, y: 0, deltaX: 30, deltaY: 0, zoom: false, horizontal: true });
+    expect(editor.getSnapshot().viewport).toMatchObject({ x: 80, y: 0 });
+    editor.wheel({ x: 0, y: 0, deltaX: 0, deltaY: 20, zoom: false });
+    expect(editor.getSnapshot().viewport).toMatchObject({ x: 80, y: 20 });
+  });
+
   it("draws a shape, moves it, and undoes the move as one step", () => {
     const { editor, server } = setup();
     editor.setTool("rect");

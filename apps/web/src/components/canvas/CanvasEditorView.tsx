@@ -213,6 +213,7 @@ export function CanvasEditorView(props: CanvasTarget) {
         deltaX: event.deltaX * scale,
         deltaY: event.deltaY * scale,
         zoom: event.ctrlKey || event.metaKey,
+        horizontal: event.shiftKey,
       });
     };
     surface.addEventListener("wheel", onWheel, { passive: false });

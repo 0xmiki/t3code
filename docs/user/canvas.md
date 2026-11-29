@@ -27,6 +27,7 @@ Open the right panel's **Open a surface** menu and choose **Canvas** (`C`), or r
 | `[` / `]`       | Send to back / bring to front           |
 | Arrow keys      | Nudge (Shift: 10 units)                 |
 | Ctrl/⌘ + scroll | Zoom                                    |
+| Shift + scroll  | Pan sideways                            |
 
 Everything saves as you go. Undo covers your own edits and each batch an agent makes while you have the canvas open.
 

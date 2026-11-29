@@ -963,9 +963,22 @@ export class CanvasEditor {
     }
   }
 
-  wheel(input: { x: number; y: number; deltaX: number; deltaY: number; zoom: boolean }): void {
+  wheel(input: {
+    x: number;
+    y: number;
+    deltaX: number;
+    deltaY: number;
+    zoom: boolean;
+    /** Shift turns a vertical wheel into a sideways pan. */
+    horizontal?: boolean;
+  }): void {
     if (input.zoom) {
       this.zoomAt({ x: input.x, y: input.y }, Math.exp(-input.deltaY * 0.01));
+      return;
+    }
+    // macOS already swaps the axes for Shift; other platforms send the wheel as deltaY.
+    if (input.horizontal && input.deltaX === 0) {
+      this.panBy(input.deltaY, 0);
       return;
     }
     this.panBy(input.deltaX, input.deltaY);
