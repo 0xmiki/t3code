@@ -116,6 +116,13 @@ import {
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
+import * as CanvasService from "../canvas/CanvasService.ts";
+import * as CanvasHandlers from "./toolkits/canvas/handlers.ts";
+import {
+  CanvasExportTool,
+  CanvasExportToolkit,
+  CanvasStandardToolkit,
+} from "./toolkits/canvas/tools.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -1045,6 +1052,31 @@ const registerHtmlPreview = Effect.fn("McpHttpServer.registerHtmlPreview")(funct
   );
 });
 
+const registerCanvasExport = Effect.fn("McpHttpServer.registerCanvasExport")(function* () {
+  const canvases = yield* CanvasService.CanvasService;
+  const htmlRender = yield* HtmlRender.HtmlRender;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const built = yield* decodeAsAdvertised(CanvasExportToolkit);
+  yield* registerImageTool(
+    CanvasExportTool,
+    (payload) =>
+      built
+        .handle("canvas_export", payload)
+        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption)),
+    (effect) =>
+      effect.pipe(
+        Effect.provideService(CanvasService.CanvasService, canvases),
+        Effect.provideService(HtmlRender.HtmlRender, htmlRender),
+        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+      ),
+    "export",
+    (error) =>
+      isOrchestratorMcpFailure(error) || AiError.isAiError(error)
+        ? error.message
+        : "Canvas export failed.",
+  );
+});
+
 /**
  * Tools that hand work to another thread's agent: they create it, message it,
  * steer it, or move context into it. Their events name the receiving agent too.
@@ -1490,6 +1522,11 @@ export const layerHtmlToolkit = Layer.mergeAll(
   imageToolRegistration(registerHtmlPreview(), HtmlHandlers.layerPreview),
 ).pipe(Layer.provide(HtmlRender.layer));
 
+const layerCanvasToolkit = Layer.mergeAll(
+  toolkitRegistration(CanvasStandardToolkit, CanvasHandlers.layerStandard),
+  imageToolRegistration(registerCanvasExport(), CanvasHandlers.layerExport),
+).pipe(Layer.provide(HtmlRender.layer));
+
 const layerPreviewStandardToolkitRegistration = toolkitRegistration(
   PreviewStandardToolkit,
   PreviewHandlers.layerStandard,
@@ -1621,6 +1658,7 @@ export const layerTools = Layer.mergeAll(
   layerDeviceToolkit,
   layerHtmlToolkit,
   layerMessageToolkit,
+  layerCanvasToolkit,
 );
 
 const enabledWhenFallbackClient = {
