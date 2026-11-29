@@ -33,6 +33,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "canvas",
+  "display",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -59,6 +60,7 @@ export type RightPanelSurface =
     }
   | { id: "diff"; kind: "diff" }
   | { id: "canvas"; kind: "canvas" }
+  | { id: "display"; kind: "display" }
   | {
       id: "files";
       kind: "files";
@@ -198,6 +200,8 @@ interface RightPanelStoreState {
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
+  /** Shows the thread's agent display without counting as the user's choice. */
+  revealDisplay: (ref: ScopedThreadRef) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
@@ -305,6 +309,8 @@ const singletonSurface = (
       return { id: "device", kind };
     case "canvas":
       return { id: "canvas", kind };
+    case "display":
+      return { id: "display", kind };
   }
 };
 
@@ -857,6 +863,12 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             }
             return upsertSurface(current, singletonSurface(kind));
           }),
+        ),
+      revealDisplay: (ref) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, singletonSurface("display")),
+          ),
         ),
       openDevice: (ref, target, automatic = false) =>
         set((state) =>

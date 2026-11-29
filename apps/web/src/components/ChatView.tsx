@@ -205,6 +205,7 @@ import {
   resolveChatCanvasModel,
   selectCanvasMeasurements,
 } from "./chat/canvasStore";
+import { useAgentDisplay } from "./display/useAgentDisplay";
 import { usePreviewSession } from "./preview/usePreviewSession";
 import { getConfiguredPreviewUrls } from "./preview/previewEmptyStateLogic";
 
@@ -508,6 +509,7 @@ export default function ChatView(props: ChatViewProps) {
     reportFailure: false,
   });
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const agentDisplay = useAgentDisplay(routeThreadRef);
   const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
     reportFailure: false,
   });
@@ -4338,6 +4340,11 @@ export default function ChatView(props: ChatViewProps) {
             if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "canvas");
           }}
           canvasAvailable={activeProject !== null}
+          onAddDisplay={
+            agentDisplay.hostable
+              ? () => useRightPanelStore.getState().open(routeThreadRef, "display")
+              : undefined
+          }
         >
           {rightPanelContent}
         </ChatRightPanel>

@@ -38,6 +38,7 @@ const DevicePanel = lazy(() =>
 );
 const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const CanvasPanel = lazy(() => import("../canvas/CanvasPanel"));
+const DisplayPanel = lazy(() => import("../display/DisplayPanel"));
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -237,6 +238,12 @@ export function RightPanelSurfaceContent(props: {
       return props.files.projectId === undefined ? null : (
         <Suspense fallback={null}>
           <CanvasPanel environmentId={props.environmentId} projectId={props.files.projectId} />
+        </Suspense>
+      );
+    case "display":
+      return (
+        <Suspense fallback={null}>
+          <DisplayPanel environmentId={props.environmentId} threadId={threadRef.threadId} />
         </Suspense>
       );
     case "thread":

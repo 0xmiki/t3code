@@ -13,6 +13,7 @@ import {
   type DisplayWindow,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -38,6 +39,18 @@ export interface DisplayRegion {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface DisplayFrame {
+  /** Changes whenever the picture does; pass it back as `after` to skip an unchanged frame. */
+  readonly etag: string;
+  readonly bytes: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface DisplayFrameCache extends DisplayFrame {
+  readonly at: number;
 }
 
 export interface DisplayScreenshot {
@@ -75,6 +88,11 @@ export class DisplayService extends Context.Service<
       format: "png" | "jpeg",
       region?: DisplayRegion | undefined,
     ) => Effect.Effect<DisplayScreenshot, DisplayError>;
+    /** A JPEG for the live view, at most `maxWidth` wide; null if unchanged since `after`. */
+    readonly frame: (
+      threadId: ThreadId,
+      options: { readonly maxWidth?: number | undefined; readonly after?: string | undefined },
+    ) => Effect.Effect<DisplayFrame | null, DisplayError>;
     /** Closes the display's windows, stops the apps started on it, and removes it. */
     readonly close: (threadId: ThreadId) => Effect.Effect<void, DisplayError>;
   }
@@ -428,7 +446,71 @@ const make = Effect.fn("DisplayService.make")(function* (
     const display = yield* requireDisplay(threadId);
     const area = region ? yield* regionArea(display, region) : null;
     const target = area ? ["-g", area.geometry] : ["-o", display.name];
-    const args = [...target, ...(format === "png" ? [] : ["-t", "jpeg", "-q", "75"]), "-"];
+    const bytes = yield* grim([
+      ...target,
+      ...(format === "png" ? [] : ["-t", "jpeg", "-q", "75"]),
+      "-",
+    ]);
+    return {
+      bytes,
+      mimeType: format === "png" ? ("image/png" as const) : ("image/jpeg" as const),
+      width: area?.width ?? display.width,
+      height: area?.height ?? display.height,
+    };
+  });
+
+  // The live view polls; a frame younger than this is shared with every viewer.
+  const FRAME_REUSE = Duration.millis(200);
+  const frames = new Map<ThreadId, DisplayFrameCache>();
+  let frameCount = 0;
+
+  const frame = Effect.fn("DisplayService.frame")(function* (
+    threadId: ThreadId,
+    options: { readonly maxWidth?: number | undefined; readonly after?: string | undefined },
+  ) {
+    const display = yield* requireDisplay(threadId);
+    const scale = Math.min(1, (options.maxWidth ?? display.width) / display.width);
+    const width = Math.round(display.width * scale);
+    const height = Math.round(display.height * scale);
+    const now = yield* Clock.currentTimeMillis;
+    let cached = frames.get(threadId);
+    if (
+      !cached ||
+      cached.width !== width ||
+      cached.height !== height ||
+      now - cached.at > Duration.toMillis(FRAME_REUSE)
+    ) {
+      const bytes = yield* grim([
+        "-o",
+        display.name,
+        "-s",
+        String(scale),
+        "-t",
+        "jpeg",
+        "-q",
+        "70",
+        "-",
+      ]);
+      // An unchanged screen encodes to the same bytes, so the viewer can skip it.
+      const unchanged =
+        cached?.width === width &&
+        cached.height === height &&
+        Buffer.compare(cached.bytes, bytes) === 0;
+      cached = {
+        width,
+        height,
+        at: now,
+        bytes,
+        etag: unchanged && cached ? cached.etag : `${display.name}:${++frameCount}`,
+      };
+      frames.set(threadId, cached);
+    }
+    return options.after === cached.etag
+      ? null
+      : { etag: cached.etag, bytes: cached.bytes, width: cached.width, height: cached.height };
+  });
+
+  const grim = Effect.fn("DisplayService.grim")(function* (args: ReadonlyArray<string>) {
     const bytes = yield* Effect.scoped(
       Effect.gen(function* () {
         const child = yield* spawner.spawn(
@@ -453,12 +535,7 @@ const make = Effect.fn("DisplayService.make")(function* (
         orElse: () => Effect.fail(dispatchError("capturing the display timed out")),
       }),
     );
-    return {
-      bytes: new Uint8Array(bytes),
-      mimeType: format === "png" ? ("image/png" as const) : ("image/jpeg" as const),
-      width: area?.width ?? display.width,
-      height: area?.height ?? display.height,
-    };
+    return new Uint8Array(bytes);
   });
 
   const waitForNoWindows = Effect.fn("DisplayService.waitForNoWindows")(function* (
@@ -491,6 +568,7 @@ const make = Effect.fn("DisplayService.make")(function* (
     yield* Scope.close(display.scope, Exit.void);
     yield* dispatch(`t3display:remove ${display.name}`);
     displays.delete(display.threadId);
+    frames.delete(display.threadId);
     yield* stopWatching;
     yield* publish;
   });
@@ -529,6 +607,7 @@ const make = Effect.fn("DisplayService.make")(function* (
     launch,
     act,
     screenshot,
+    frame,
     close,
   });
 });

@@ -57,6 +57,7 @@ import {
   Globe2,
   MessagesSquare,
   Plus,
+  MonitorPlay,
   Shapes,
   TerminalSquare,
   Volume2Icon,
@@ -190,6 +191,8 @@ export interface RightPanelTabsProps {
   /** Absent where canvases are not offered. */
   onAddCanvas?: (() => void) | undefined;
   canvasAvailable?: boolean;
+  /** Absent where the environment can't host agent displays. */
+  onAddDisplay?: (() => void) | undefined;
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
   children: ReactNode;
 }
@@ -374,6 +377,7 @@ function RightPanelEmptyState(props: {
   sideChatDisabledReason: string | null;
   onAddCanvas?: (() => void) | undefined;
   canvasAvailable: boolean;
+  onAddDisplay?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -461,6 +465,19 @@ function RightPanelEmptyState(props: {
             available: props.canvasAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
             onClick: props.onAddCanvas,
+          },
+        ]
+      : []),
+    ...(props.onAddDisplay
+      ? [
+          {
+            label: msg("Agent display"),
+            description: msg("Watch the screen an agent in this thread works on."),
+            icon: MonitorPlay,
+            shortcut: "A",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDisplay,
           },
         ]
       : []),
@@ -652,6 +669,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "canvas":
       return resolve(msg("Canvas"));
+    case "display":
+      return resolve(msg("Agent display"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -755,6 +774,8 @@ function SurfaceIcon({
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
     case "canvas":
       return <Shapes className="size-3 shrink-0" />;
+    case "display":
+      return <MonitorPlay className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1373,6 +1394,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddDisplay
+      ? [
+          {
+            label: msg("Agent display"),
+            icon: MonitorPlay,
+            shortcut: "A",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDisplay,
+          },
+        ]
+      : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
@@ -1877,6 +1910,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
             onAddCanvas={props.onAddCanvas}
             canvasAvailable={props.canvasAvailable === true}
+            onAddDisplay={props.onAddDisplay}
           />
         ) : (
           props.children

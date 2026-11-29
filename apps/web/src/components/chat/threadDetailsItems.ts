@@ -18,6 +18,11 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg("Servers", { $context: "thread details item: running dev servers" }),
     defaultVisible: true,
   },
+  {
+    id: "display",
+    label: msg("Agent display", { $context: "thread details item: the agent's virtual screen" }),
+    defaultVisible: true,
+  },
   { id: "automations", label: msg("Automations"), defaultVisible: true },
   {
     id: "lineage",

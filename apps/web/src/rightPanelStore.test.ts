@@ -1468,3 +1468,19 @@ describe("rightPanelStore", () => {
     expect(store.getUserActionRevision(refA)).toBe(revision);
   });
 });
+
+describe("agent display", () => {
+  it("reveals the display tab without counting as the user's choice", () => {
+    const store = useRightPanelStore.getState();
+    const revision = store.getUserActionRevision(refA);
+    store.revealDisplay(refA);
+    const state = useRightPanelStore.getState();
+    expect(selectActiveRightPanelSurface(state.byThreadKey, refA)).toEqual({
+      id: "display",
+      kind: "display",
+    });
+    expect(state.getUserActionRevision(refA)).toBe(revision);
+    // The other thread's panel is untouched.
+    expect(selectThreadRightPanelState(state.byThreadKey, refB).surfaces).toEqual([]);
+  });
+});

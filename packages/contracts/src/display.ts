@@ -89,6 +89,16 @@ export const DisplayAction = Schema.Union([
 ]);
 export type DisplayAction = typeof DisplayAction.Type;
 
+/** A JPEG of a display for the live view. */
+export const DisplayFrame = Schema.Struct({
+  etag: Schema.String,
+  /** Base64 JPEG. */
+  data: Schema.String,
+  width: Schema.Int,
+  height: Schema.Int,
+});
+export type DisplayFrame = typeof DisplayFrame.Type;
+
 export class DisplayError extends Schema.TaggedError<DisplayError>()("DisplayError", {
   reason: Schema.Literals(["unavailable", "not-open", "invalid", "failed"]),
   detail: Schema.optionalKey(Schema.String),
@@ -114,6 +124,7 @@ const ThreadTarget = Schema.Struct({ threadId: ThreadId });
 
 export const DISPLAY_WS_METHODS = {
   subscribe: "display.subscribe",
+  frame: "display.frame",
   resize: "display.resize",
   close: "display.close",
 } as const;
@@ -124,6 +135,16 @@ export const DisplayRpcGroup = RpcGroup.make(
     success: DisplayState,
     error: RpcError,
     stream: true,
+  }),
+  Rpc.make(DISPLAY_WS_METHODS.frame, {
+    payload: Schema.Struct({
+      threadId: ThreadId,
+      maxWidth: Schema.optionalKey(DisplayWidth),
+      // The etag of the frame the viewer shows; an unchanged display then returns no frame.
+      after: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+    }),
+    success: Schema.Struct({ frame: Schema.NullOr(DisplayFrame) }),
+    error: RpcError,
   }),
   Rpc.make(DISPLAY_WS_METHODS.resize, {
     payload: Schema.Struct({ threadId: ThreadId, width: DisplayWidth, height: DisplayHeight }),
@@ -146,4 +167,5 @@ export const DISPLAY_GUARDED_RPC_SCOPES = {
 export const DISPLAY_RPC_SCOPES = {
   ...DISPLAY_GUARDED_RPC_SCOPES,
   [DISPLAY_WS_METHODS.subscribe]: AuthOrchestrationReadScope,
+  [DISPLAY_WS_METHODS.frame]: AuthOrchestrationReadScope,
 } as const;
