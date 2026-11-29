@@ -78,6 +78,7 @@ import {
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
+  ShapesIcon,
   MonitorIcon,
   PinIcon,
   PinOffIcon,
@@ -1625,6 +1626,23 @@ function OpenCommandPaletteDialog(props: {
       icon: <PullRequestGlyph.link className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "pull-requests");
+      },
+    });
+  }
+
+  if (
+    activeThread !== null &&
+    projectByKey.has(`${activeThread.environmentId}:${activeThread.projectId}`)
+  ) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-canvas",
+      searchTerms: ["canvas", "sketch", "draw", "whiteboard", "diagram"],
+      title: gt("Open canvas"),
+      icon: <ShapesIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "canvas");
       },
     });
   }

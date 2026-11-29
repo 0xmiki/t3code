@@ -4334,6 +4334,10 @@ export default function ChatView(props: ChatViewProps) {
           deviceAvailable={activeThreadRef !== null}
           sideChatAvailable={sideChat.available}
           sideChatDisabledReason={sideChatDisabledReason}
+          onAddCanvas={() => {
+            if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "canvas");
+          }}
+          canvasAvailable={activeProject !== null}
         >
           {rightPanelContent}
         </ChatRightPanel>

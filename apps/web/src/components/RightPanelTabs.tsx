@@ -57,6 +57,7 @@ import {
   Globe2,
   MessagesSquare,
   Plus,
+  Shapes,
   TerminalSquare,
   Volume2Icon,
   VolumeOffIcon,
@@ -186,6 +187,9 @@ export interface RightPanelTabsProps {
   sideChatAvailable?: boolean;
   /** Overrides the default reason while side chats are available but cannot start. */
   sideChatDisabledReason?: string | null;
+  /** Absent where canvases are not offered. */
+  onAddCanvas?: (() => void) | undefined;
+  canvasAvailable?: boolean;
   pullRequestStatusSeeds?: Readonly<Record<string, PullRequestTabStatusSeed>>;
   children: ReactNode;
 }
@@ -213,6 +217,7 @@ const SURFACE_DISABLED_REASONS = {
   pullRequests: msg("This thread has no linked items."),
   device: msg("Devices are only available from a thread."),
   sideChat: msg("Side chats start after the first message."),
+  canvas: msg("Canvases are only available when a project is open."),
 } as const;
 
 // Closed keepMounted popups must stop blocking shortcuts once their exit transition ends.
@@ -367,6 +372,8 @@ function RightPanelEmptyState(props: {
   deviceAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
+  onAddCanvas?: (() => void) | undefined;
+  canvasAvailable: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -441,6 +448,19 @@ function RightPanelEmptyState(props: {
             disabledReason:
               props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
             onClick: props.onAddSideChat,
+          },
+        ]
+      : []),
+    ...(props.onAddCanvas
+      ? [
+          {
+            label: msg("Canvas"),
+            description: msg("Sketch with shapes and arrows that agents can read and edit."),
+            icon: Shapes,
+            shortcut: "C",
+            available: props.canvasAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
+            onClick: props.onAddCanvas,
           },
         ]
       : []),
@@ -630,6 +650,8 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
+    case "canvas":
+      return resolve(msg("Canvas"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -731,6 +753,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "canvas":
+      return <Shapes className="size-3 shrink-0" />;
     case "issue":
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
@@ -1337,6 +1361,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddCanvas
+      ? [
+          {
+            label: msg("Canvas"),
+            icon: Shapes,
+            shortcut: "C",
+            available: props.canvasAvailable === true,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.canvas),
+            onClick: props.onAddCanvas,
+          },
+        ]
+      : []),
   ] as const;
   const canAddSurface = addSurfaceActions.some((action) => action.available);
 
@@ -1839,6 +1875,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             deviceAvailable={props.deviceAvailable}
             sideChatAvailable={props.sideChatAvailable === true}
             sideChatDisabledReason={props.sideChatDisabledReason ?? null}
+            onAddCanvas={props.onAddCanvas}
+            canvasAvailable={props.canvasAvailable === true}
           />
         ) : (
           props.children

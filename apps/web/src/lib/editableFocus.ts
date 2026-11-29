@@ -6,6 +6,8 @@ const EDITABLE_SELECTOR = [
   '[contenteditable="true"]',
   '[contenteditable="plaintext-only"]',
   '[role="textbox"]',
+  // Canvas-like surfaces (Canvas, Device) own their keys, undo included.
+  '[role="application"]',
 ].join(",");
 
 /** Includes focused descendants of open shadow roots, whose key events target the host. */
