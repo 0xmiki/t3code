@@ -1,17 +1,71 @@
-import type { CanvasDocument, CanvasId, CanvasOp, ProjectId } from "@t3tools/contracts";
+import type { CanvasDocument, CanvasId, CanvasNode, CanvasOp, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyOps, createCanvasDocument } from "./document.ts";
-import { CanvasEditor } from "./editor.ts";
+import { applyOps, createCanvasDocument, findNode, isSketchNode } from "./document.ts";
+import { CanvasEditor, type CanvasLayoutProvider } from "./editor.ts";
+import { type Box, boxContains, type SketchNode, sketchBounds } from "./geometry.ts";
+
+/**
+ * Stands in for the DOM: boxes from x/y/width/height, children of auto layouts stacked along
+ * the axis with their gap. Enough to drive selection, moves and reorders.
+ */
+function fakeLayout(editor: CanvasEditor): CanvasLayoutProvider {
+  const boxes = (): Array<{ id: string; box: Box; depth: number }> => {
+    const out: Array<{ id: string; box: Box; depth: number }> = [];
+    const visit = (
+      nodes: ReadonlyArray<CanvasNode>,
+      ox: number,
+      oy: number,
+      depth: number,
+      layout: string,
+    ) => {
+      let cursor = 0;
+      for (const node of nodes) {
+        const size = isSketchNode(node)
+          ? sketchBounds(node as SketchNode)
+          : node.type === "text"
+            ? { x: node.x, y: node.y, width: node.width ?? 80, height: 20 }
+            : node.type === "icon"
+              ? { x: node.x, y: node.y, width: 24, height: 24 }
+              : {
+                  x: node.x,
+                  y: node.y,
+                  width: (node as { width: number }).width,
+                  height: (node as { height: number }).height,
+                };
+        const flowing = layout !== "none" && !node.absolute && !isSketchNode(node);
+        const x = flowing ? ox + (layout === "row" ? cursor : 0) : ox + size.x;
+        const y = flowing ? oy + (layout === "column" ? cursor : 0) : oy + size.y;
+        if (flowing) cursor += (layout === "row" ? size.width : size.height) + 8;
+        out.push({ id: node.id, box: { x, y, width: size.width, height: size.height }, depth });
+        if (node.type === "frame") visit(node.children, x, y, depth + 1, node.layout ?? "none");
+      }
+    };
+    visit(editor.getSnapshot().nodes, 0, 0, 0, "none");
+    return out;
+  };
+  return {
+    box: (id) => boxes().find((entry) => entry.id === id)?.box ?? null,
+    hitChain: (point) =>
+      boxes()
+        .map((entry, order) => ({ ...entry, order }))
+        .filter((entry) => boxContains(entry.box, point))
+        .toSorted((a, b) => b.depth - a.depth || b.order - a.order)
+        .map((entry) => entry.id),
+  };
+}
 
 /** A server stand-in: applies batches in order and echoes them as edit events. */
-function setup() {
-  let document: CanvasDocument = createCanvasDocument({
-    id: "c1" as CanvasId,
-    projectId: "p1" as ProjectId,
-    name: "Sketch",
-    now: "2026-01-01T00:00:00.000Z",
-  });
+function setup(nodes: ReadonlyArray<CanvasNode> = []) {
+  let document: CanvasDocument = {
+    ...createCanvasDocument({
+      id: "c1" as CanvasId,
+      projectId: "p1" as ProjectId,
+      name: "Sketch",
+      now: "2026-01-01T00:00:00.000Z",
+    }),
+    nodes,
+  };
   const sent: Array<{ batchId: string; ops: ReadonlyArray<CanvasOp> }> = [];
   const editor = new CanvasEditor({
     viewport: { x: 0, y: 0, zoom: 1 },
@@ -22,9 +76,9 @@ function setup() {
       },
     },
   });
+  editor.setLayout(fakeLayout(editor));
   editor.receive({ type: "snapshot", document });
   const server = {
-    /** Applies the next sent batch and echoes it back. */
     deliver(origin: "user" | "agent" = "user") {
       const batch = sent.shift();
       if (!batch) throw new Error("nothing sent");
@@ -50,38 +104,65 @@ function setup() {
   return { editor, server, sent };
 }
 
-const pointer = (x: number, y: number, shiftKey = false) => ({
+const pointer = (
+  x: number,
+  y: number,
+  extra: { shiftKey?: boolean; metaOrCtrl?: boolean } = {},
+) => ({
   x,
   y,
   button: 0,
-  shiftKey,
+  shiftKey: extra.shiftKey ?? false,
   altKey: false,
-  metaOrCtrl: false,
+  metaOrCtrl: extra.metaOrCtrl ?? false,
 });
 
+const drag = (editor: CanvasEditor, from: [number, number], to: [number, number]) => {
+  editor.pointerDown(pointer(...from));
+  editor.pointerMove(pointer((from[0] + to[0]) / 2, (from[1] + to[1]) / 2));
+  editor.pointerMove(pointer(...to));
+  editor.pointerUp(pointer(...to));
+};
+
+const screen: CanvasNode = {
+  id: "screen",
+  type: "frame",
+  x: 0,
+  y: 0,
+  width: 400,
+  height: 400,
+  children: [
+    {
+      id: "list",
+      type: "frame",
+      x: 20,
+      y: 20,
+      width: 200,
+      height: 200,
+      layout: "column",
+      children: [
+        { id: "a", type: "text", x: 0, y: 0, text: "A" },
+        { id: "b", type: "text", x: 0, y: 0, text: "B" },
+        { id: "c", type: "text", x: 0, y: 0, text: "C" },
+      ],
+    },
+    { id: "badge", type: "frame", x: 300, y: 300, width: 40, height: 40, children: [] },
+  ],
+};
+
 describe("CanvasEditor", () => {
-  it("draws a rect, moves it, and undoes the move as one step", () => {
+  it("draws a shape, moves it, and undoes the move as one step", () => {
     const { editor, server } = setup();
     editor.setTool("rect");
-    editor.pointerDown(pointer(10, 10));
-    editor.pointerMove(pointer(60, 40));
-    editor.pointerUp(pointer(60, 40));
+    drag(editor, [10, 10], [60, 40]);
     server.deliver();
     const [created] = server.nodes;
     expect(created).toMatchObject({ type: "rect", x: 10, y: 10, width: 50, height: 30 });
-    expect(editor.getSnapshot().selection).toEqual(new Set([created!.id]));
 
-    editor.pointerDown(pointer(30, 20));
-    editor.pointerMove(pointer(40, 30));
-    editor.pointerMove(pointer(50, 40));
-    // The move shows locally before the server hears of it.
+    drag(editor, [30, 20], [50, 40]);
     expect(editor.getSnapshot().nodes[0]).toMatchObject({ x: 30, y: 30 });
-    editor.pointerUp(pointer(50, 40));
     server.deliver();
-    expect(server.nodes[0]).toMatchObject({ x: 30, y: 30 });
-
     editor.undo();
-    expect(editor.getSnapshot().nodes[0]).toMatchObject({ x: 10, y: 10 });
     server.deliver();
     expect(server.nodes[0]).toMatchObject({ x: 10, y: 10 });
     editor.redo();
@@ -89,49 +170,68 @@ describe("CanvasEditor", () => {
     expect(server.nodes[0]).toMatchObject({ x: 30, y: 30 });
   });
 
-  it("keeps pending edits over newer server state and lets the user undo an agent's batch", () => {
-    const { editor, server, sent } = setup();
-    server.land(
-      "agent-1",
-      [{ op: "add", node: { id: "a", type: "rect", x: 0, y: 0, width: 10, height: 10 } }],
-      "agent",
-    );
-    editor.select(["a"]);
-    editor.nudge(5, 0);
-    // Another edit lands before ours is confirmed: ours still shows on top of it.
-    server.land("other", [{ op: "update", id: "a", set: { fill: "#ff0000" } }], "user");
-    expect(editor.getSnapshot().nodes[0]).toMatchObject({ x: 5, fill: "#ff0000" });
-    server.deliver();
-    expect(sent).toHaveLength(0);
-
-    editor.undo(); // the nudge
-    server.deliver();
-    editor.undo(); // the agent's add
-    server.deliver();
-    expect(server.nodes).toEqual([]);
-    expect(editor.getSnapshot().nodes).toEqual([]);
+  it("picks an artboard's children first, then goes deeper on double-click or meta-click", () => {
+    const { editor } = setup([screen]);
+    editor.pointerDown(pointer(25, 25));
+    editor.pointerUp(pointer(25, 25));
+    expect(editor.getSnapshot().selection).toEqual(new Set(["list"]));
+    editor.doubleClick(pointer(25, 25));
+    expect(editor.getSnapshot().selection).toEqual(new Set(["a"]));
+    expect(editor.getSnapshot().editing).toMatchObject({ id: "a", kind: "text" });
+    editor.finishEditing({ cancel: true });
+    // Siblings of the selection are clickable directly.
+    editor.pointerDown(pointer(25, 80));
+    editor.pointerUp(pointer(25, 80));
+    expect(editor.getSnapshot().selection).toEqual(new Set(["c"]));
+    editor.select([]);
+    editor.pointerDown(pointer(25, 55, { metaOrCtrl: true }));
+    editor.pointerUp(pointer(25, 55, { metaOrCtrl: true }));
+    expect(editor.getSnapshot().selection).toEqual(new Set(["b"]));
+    // A click on the artboard's empty area selects the artboard.
+    editor.pointerDown(pointer(390, 10));
+    editor.pointerUp(pointer(390, 10));
+    expect(editor.getSnapshot().selection).toEqual(new Set(["screen"]));
   });
 
-  it("marquee selects what it touches and text editing commits on finish", () => {
-    const { editor, server } = setup();
-    server.land(
-      "seed",
-      [
-        { op: "add", node: { id: "a", type: "rect", x: 0, y: 0, width: 10, height: 10 } },
-        { op: "add", node: { id: "b", type: "rect", x: 100, y: 100, width: 10, height: 10 } },
-      ],
-      "user",
-    );
-    editor.pointerDown(pointer(-20, -20));
-    editor.pointerMove(pointer(20, 20));
-    editor.pointerUp(pointer(20, 20));
-    expect(editor.getSnapshot().selection).toEqual(new Set(["a"]));
-
-    editor.doubleClick(pointer(5, 5));
-    expect(editor.getSnapshot().editing).toMatchObject({ id: "a", kind: "label" });
-    editor.updateEditingText("Label");
-    editor.finishEditing();
+  it("reorders inside an auto layout and drops into another frame", () => {
+    const { editor, server } = setup([screen]);
+    editor.select(["a"]);
+    drag(editor, [60, 30], [60, 95]);
     server.deliver();
-    expect(server.nodes[0]).toMatchObject({ id: "a", text: "Label" });
+    const list = findNode(server.nodes, "list");
+    expect(list?.type === "frame" && list.children.map((child) => child.id)).toEqual([
+      "b",
+      "c",
+      "a",
+    ]);
+
+    editor.select(["badge"]);
+    drag(editor, [320, 320], [60, 120]);
+    server.deliver();
+    expect(findNode(server.nodes, "list")).toMatchObject({
+      children: expect.arrayContaining([expect.objectContaining({ id: "badge" })]),
+    });
+  });
+
+  it("wraps the selection in an auto-layout frame and keeps pending edits over newer state", () => {
+    const { editor, server } = setup([
+      { id: "x", type: "text", x: 0, y: 0, text: "x" },
+      { id: "y", type: "text", x: 100, y: 0, text: "y" },
+    ]);
+    editor.select(["x", "y"]);
+    editor.keyDown({ key: "A", shiftKey: true, altKey: false, metaOrCtrl: false });
+    // Another edit lands first: the wrap still shows on top of it.
+    server.land("other", [{ op: "update", id: "x", set: { color: "#ff0000" } }], "user");
+    const [frame] = editor.getSnapshot().nodes;
+    expect(frame).toMatchObject({ type: "frame", layout: "row", widthMode: "hug" });
+    expect(frame?.type === "frame" && frame.children.map((child) => child.id)).toEqual(["x", "y"]);
+    server.deliver();
+    expect(findNode(server.nodes, "x")).toMatchObject({ color: "#ff0000" });
+
+    // The user can undo an agent's batch as one step.
+    server.land("agent-1", [{ op: "delete", id: "y" }], "agent");
+    editor.undo();
+    server.deliver();
+    expect(findNode(server.nodes, "y")).not.toBeNull();
   });
 });

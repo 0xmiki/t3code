@@ -64,7 +64,18 @@ describe("CanvasService", () => {
             path.join(stateDir, "canvases", projectId, `${created.id}.json`),
           ),
         );
-        assert.strictEqual(file.schemaVersion, 1);
+        assert.strictEqual(file.schemaVersion, 2);
+
+        // A version 1 file on disk loads as version 2.
+        yield* fs.writeFileString(
+          path.join(stateDir, "canvases", projectId, "old.json"),
+          JSON.stringify({
+            ...file,
+            id: "old",
+            schemaVersion: 1,
+            nodes: [{ id: "t", type: "text", x: 0, y: 0, text: "hi", stroke: "#ff0000" }],
+          }),
+        );
         assert.deepStrictEqual(
           file.nodes.map((node: { type: string }) => node.type),
           ["rect", "text"],
@@ -74,16 +85,29 @@ describe("CanvasService", () => {
           Effect.gen(function* () {
             const other = yield* CanvasService.CanvasService;
             return {
+              old: yield* other.read({ projectId, canvasId: "old" as never }),
               list: yield* other.list(projectId),
               doc: yield* other.read({ projectId, canvasId: created.id }),
             };
           }),
         );
         assert.deepStrictEqual(
-          reread.list.map((entry) => [entry.name, entry.nodeCount, entry.revision]),
+          reread.list
+            .filter((entry) => entry.id === created.id)
+            .map((entry) => [entry.name, entry.nodeCount, entry.revision]),
           [["Plan", 2, 1]],
         );
         assert.strictEqual(reread.doc.nodes[0]?.id, "a");
+        assert.strictEqual(reread.old.schemaVersion, 2);
+        assert.deepStrictEqual(reread.old.nodes[0], {
+          id: "t",
+          type: "text",
+          x: 0,
+          y: 0,
+          text: "hi",
+          fontSize: 20,
+          color: "#ff0000",
+        });
       }),
     ),
   );

@@ -1,99 +1,178 @@
 import type { CanvasNode, CanvasOp } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyOps } from "./document.ts";
-
-const rect = (id: string, x = 0): CanvasNode => ({
-  id,
-  type: "rect",
-  x,
-  y: 0,
-  width: 10,
-  height: 10,
-});
+import { applyOps, findNode, migrateCanvasDocument } from "./document.ts";
 
 let counter = 0;
-const options = (mode: "strict" | "lenient") => ({
-  mode,
-  newId: () => `gen${counter++}`,
-});
+const options = (mode: "strict" | "lenient") => ({ mode, newId: () => `gen${counter++}` });
 
-describe("applyOps", () => {
-  it("applies a batch and its inverse restores the original nodes", () => {
-    const before = [rect("a"), rect("b", 20), rect("c", 40)];
+const card: CanvasNode = {
+  id: "card",
+  type: "frame",
+  x: 0,
+  y: 0,
+  width: 320,
+  height: 200,
+  layout: "column",
+  gap: 8,
+  children: [
+    { id: "title", type: "text", x: 0, y: 0, text: "Title" },
+    { id: "body", type: "text", x: 0, y: 0, text: "Body" },
+  ],
+};
+const note: CanvasNode = { id: "note", type: "rect", x: 400, y: 0, width: 100, height: 60 };
+
+describe("applyOps on the node tree", () => {
+  it("adds nested trees, moves across frames, and its inverse restores the tree", () => {
+    const before = [card, note];
     const ops: CanvasOp[] = [
-      { op: "add", node: { type: "ellipse", x: 5, y: 5, width: 3, height: 3 }, index: 1 },
-      { op: "update", id: "a", set: { x: 99, fill: "#ff0000", text: "hi" } },
-      { op: "update", id: "a", set: { x: 100 } },
-      { op: "delete", id: "b" },
-      { op: "reorder", id: "c", index: 0 },
+      {
+        op: "add",
+        parentId: "card",
+        index: 1,
+        node: {
+          type: "frame",
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 40,
+          layout: "row",
+          children: [{ type: "icon", x: 0, y: 0, icon: "star" }],
+        },
+      },
+      { op: "update", id: "title", set: { fontWeight: 700, color: "#111827" } },
+      { op: "move", id: "body", index: 0 },
+      { op: "move", id: "note", parentId: "card", x: 10, y: 20 },
+      { op: "delete", id: "title" },
     ];
     const result = applyOps(before, ops, options("strict"));
     if (!result.ok) throw new Error(result.error);
-    expect(result.nodes.map((node) => node.id)).toEqual(["c", "a", "gen0"]);
-    expect(result.nodes[1]).toMatchObject({ x: 100, fill: "#ff0000", text: "hi" });
-    expect(result.applied[0]).toMatchObject({ op: "add", node: { id: "gen0" }, index: 1 });
+    const [root] = result.nodes;
+    if (root?.type !== "frame") throw new Error("expected the card");
+    expect(root.children.map((child) => child.id)).toEqual(["body", "gen0", "note"]);
+    expect(findNode(result.nodes, "gen1")).toMatchObject({ type: "icon", icon: "star" });
+    expect(findNode(result.nodes, "note")).toMatchObject({ x: 10, y: 20 });
+    expect(result.applied[0]).toMatchObject({ op: "add", parentId: "card", index: 1 });
 
     const undone = applyOps(result.nodes, result.inverse, options("strict"));
     if (!undone.ok) throw new Error(undone.error);
     // Absent optional fields come back as their explicit defaults.
     expect(undone.nodes).toEqual([
-      { ...rect("a"), fill: null, text: "" },
-      rect("b", 20),
-      rect("c", 40),
+      {
+        ...card,
+        children: [{ ...card.children[0], fontWeight: 400, color: "ink" }, card.children[1]],
+      },
+      note,
     ]);
   });
 
-  it("strict mode rejects the whole batch at the first bad op", () => {
-    const before = [rect("a")];
+  it("keeps untouched subtrees as the same objects", () => {
+    const other: CanvasNode = {
+      ...card,
+      id: "other",
+      children: [{ id: "o1", type: "text", x: 0, y: 0, text: "x" }],
+    };
     const result = applyOps(
-      before,
-      [
-        { op: "update", id: "a", set: { x: 5 } },
-        {
-          op: "update",
-          id: "a",
-          set: {
-            points: [
-              [0, 0],
-              [1, 1],
-            ],
-          },
-        },
-      ],
+      [card, other],
+      [{ op: "update", id: "title", set: { text: "New" } }],
       options("strict"),
     );
-    expect(result).toEqual({ ok: false, error: 'ops[1] (update): a rect node has no "points"' });
-    expect(applyOps(before, [{ op: "delete", id: "missing" }], options("strict"))).toEqual({
+    if (!result.ok) throw new Error(result.error);
+    expect(result.nodes[1]).toBe(other);
+    expect(result.nodes[0]).not.toBe(card);
+    expect((result.nodes[0] as typeof card).children[1]).toBe(card.children[1]);
+  });
+
+  it("rejects strict batches that break the tree and says which op", () => {
+    expect(
+      applyOps([card], [{ op: "move", id: "card", parentId: "card" }], options("strict")),
+    ).toEqual({
       ok: false,
-      error: 'ops[0] (delete): no node with id "missing"',
+      error: "ops[0] (move): a frame cannot move into itself or its children",
     });
-    expect(applyOps(before, [{ op: "add", node: rect("a") }], options("strict")).ok).toBe(false);
+    expect(
+      applyOps(
+        [card],
+        [{ op: "add", parentId: "title", node: { type: "text", x: 0, y: 0, text: "x" } }],
+        options("strict"),
+      ),
+    ).toEqual({ ok: false, error: 'ops[0] (add): parent "title" is not a frame on this canvas' });
+    expect(
+      applyOps(
+        [card],
+        [{ op: "add", node: { type: "icon", x: 0, y: 0, icon: "not-an-icon" } }],
+        options("strict"),
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      applyOps([card], [{ op: "update", id: "title", set: { layout: "row" } }], options("strict")),
+    ).toEqual({
+      ok: false,
+      error: 'ops[0] (update): a text node has no "layout"',
+    });
+    expect(
+      applyOps(
+        [note],
+        [
+          {
+            op: "update",
+            id: "note",
+            set: {
+              fill: {
+                type: "radial",
+                stops: [
+                  { color: "#fff", at: 0 },
+                  { color: "#000", at: 1 },
+                ],
+              },
+            },
+          },
+        ],
+        options("strict"),
+      ),
+    ).toMatchObject({ ok: false });
   });
 
   it("lenient mode skips ops that no longer fit, so pending batches reapply cleanly", () => {
-    const before = [rect("a")];
     const result = applyOps(
-      before,
+      [card],
       [
-        { op: "add", node: rect("a") },
+        { op: "add", node: card },
         { op: "update", id: "gone", set: { x: 1 } },
-        {
-          op: "update",
-          id: "a",
-          set: {
-            x: 7,
-            points: [
-              [0, 0],
-              [1, 1],
-            ],
-          },
-        },
+        { op: "update", id: "title", set: { text: "Hi", layout: "row" } },
       ],
       options("lenient"),
     );
     if (!result.ok) throw new Error(result.error);
-    expect(result.nodes).toEqual([{ ...rect("a"), x: 7 }]);
-    expect(result.applied).toEqual([{ op: "update", id: "a", set: { x: 7 } }]);
+    expect(result.applied).toEqual([{ op: "update", id: "title", set: { text: "Hi" } }]);
+  });
+});
+
+describe("migrateCanvasDocument", () => {
+  it("upgrades version 1 text nodes to version 2 typography fields", () => {
+    expect(
+      migrateCanvasDocument({
+        schemaVersion: 1,
+        nodes: [
+          { id: "t", type: "text", x: 0, y: 0, text: "hi", stroke: "#ff0000", align: "center" },
+          note,
+        ],
+      }),
+    ).toEqual({
+      schemaVersion: 2,
+      nodes: [
+        {
+          id: "t",
+          type: "text",
+          x: 0,
+          y: 0,
+          text: "hi",
+          fontSize: 20,
+          color: "#ff0000",
+          textAlign: "center",
+        },
+        note,
+      ],
+    });
   });
 });

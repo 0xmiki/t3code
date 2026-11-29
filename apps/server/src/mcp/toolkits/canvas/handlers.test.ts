@@ -19,7 +19,7 @@ import { CanvasExportToolkit, CanvasStandardToolkit } from "./tools.ts";
 const environmentId = EnvironmentId.make("environment:canvas");
 const threadId = ThreadId.make("thread:canvas");
 
-it.effect("lets an agent create, edit, read, and export the canvas of its thread's project", () =>
+it.effect("lets an agent build, read, inspect, and export a screen on its project's canvas", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-canvas-mcp-" });
@@ -50,6 +50,14 @@ it.effect("lets an agent create, edit, read, and export the canvas of its thread
               contentHeight: 120,
               capturedHeight: 120,
               consoleMessages: [],
+              evaluated: {
+                scale: 1,
+                area: { x: 0, y: 0, width: 390, height: 300 },
+                nodes: [{ id: "login", x: 0, y: 0, width: 390, height: 300 }],
+                issues: [
+                  { id: "title", kind: "low-contrast", message: "Contrast 1.2:1 is below 4.5:1." },
+                ],
+              },
             };
           }),
       }),
@@ -73,12 +81,38 @@ it.effect("lets an agent create, edit, read, and export the canvas of its thread
       const created = yield* call("canvas_create", { name: "Architecture" });
       expect(created).toMatchObject({ name: "Architecture", nodeCount: 0 });
 
-      // With one canvas in the project, tools default to it.
+      // With one canvas in the project, tools default to it; one add builds a whole screen.
       const edited = yield* call("canvas_edit", {
         ops: [
           {
             op: "add",
-            node: { id: "api", type: "rect", x: 0, y: 0, width: 160, height: 80, text: "API" },
+            node: {
+              id: "login",
+              type: "frame",
+              x: 0,
+              y: 0,
+              width: 390,
+              height: 300,
+              layout: "column",
+              gap: 16,
+              padding: 24,
+              children: [
+                {
+                  id: "title",
+                  type: "text",
+                  x: 0,
+                  y: 0,
+                  text: "Sign in",
+                  fontSize: 24,
+                  fontWeight: 700,
+                },
+                { type: "icon", x: 0, y: 0, icon: "lock" },
+              ],
+            },
+          },
+          {
+            op: "add",
+            node: { id: "api", type: "rect", x: 500, y: 0, width: 160, height: 80, text: "API" },
           },
           {
             op: "add",
@@ -95,21 +129,25 @@ it.effect("lets an agent create, edit, read, and export the canvas of its thread
           },
         ],
       });
-      expect(edited).toMatchObject({ revision: 1, nodeCount: 2 });
-      expect((edited.addedIds as string[])[0]).toBe("api");
+      expect(edited).toMatchObject({ revision: 1, nodeCount: 5 });
+      expect(edited.addedIds).toEqual(["login", "api", expect.any(String)]);
 
       // A bad op fails the whole batch and says which op.
       expect(
         yield* call("canvas_edit", {
           ops: [
             { op: "update", id: "api", set: { fill: "#a5d8ff" } },
-            { op: "update", id: "nope", set: { x: 1 } },
+            { op: "move", id: "login", parentId: "title" },
           ],
         }),
       ).toMatchObject({
         code: "invalid_request",
-        message: expect.stringContaining('ops[1] (update): no node with id "nope"'),
+        message: expect.stringContaining('ops[1] (move): parent "title" is not a frame'),
       });
+      // Ops are advertised loosely and checked here, with a message that says what is wrong.
+      expect(
+        yield* call("canvas_edit", { ops: [{ op: "add", node: { type: "frame", x: 0 } }] }),
+      ).toMatchObject({ code: "invalid_request", message: expect.stringContaining("Invalid ops") });
       expect(
         yield* call("canvas_edit", { baseRevision: 0, ops: [{ op: "delete", id: "api" }] }),
       ).toMatchObject({
@@ -118,24 +156,39 @@ it.effect("lets an agent create, edit, read, and export the canvas of its thread
 
       const read = yield* call("canvas_read", {});
       expect(read).toMatchObject({ name: "Architecture", revision: 1 });
-      expect((read.nodes as Array<{ id: string; fill?: string }>)[0]).toEqual({
+      expect((read.nodes as Array<{ id: string }>)[1]).toEqual({
         id: "api",
         type: "rect",
-        x: 0,
+        x: 500,
         y: 0,
         width: 160,
         height: 80,
         text: "API",
       });
-      expect(read.guide).toContain("schemaVersion 1");
+      expect(read.guide).toContain("schemaVersion 2");
+      const subtree = yield* call("canvas_read", { nodeId: "title", guide: false });
+      expect(subtree).toMatchObject({ nodes: [{ id: "title", text: "Sign in" }] });
+      expect(subtree.guide).toBeUndefined();
+
+      expect(yield* call("canvas_inspect", { nodeId: "login" })).toMatchObject({
+        revision: 1,
+        issues: [{ id: "title", kind: "low-contrast" }],
+      });
 
       const exported = yield* exporter.handle("canvas_export", {}).pipe(
         Stream.unwrap,
         Stream.runCollect,
         Effect.map((parts) => parts.at(-1)?.result as Record<string, unknown>),
       );
-      expect(exported).toMatchObject({ revision: 1, screenshot: { mimeType: "image/png" } });
-      expect(rendered[0]).toContain(">API</tspan>");
+      expect(exported).toMatchObject({
+        revision: 1,
+        issues: [{ kind: "low-contrast" }],
+        screenshot: { mimeType: "image/png" },
+      });
+      // The inspected page draws the frame tree as flexbox HTML.
+      expect(rendered[0]).toContain('data-node-id="login"');
+      expect(rendered[0]).toContain("flex-direction:column");
+      expect(rendered[1]).toContain(">API</tspan>");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

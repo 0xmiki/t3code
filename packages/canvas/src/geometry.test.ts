@@ -1,15 +1,7 @@
 import type { CanvasNode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  hitTest,
-  nodeAt,
-  nodeBounds,
-  normalizePath,
-  resizeBox,
-  resizePatch,
-  simplifyPoints,
-} from "./geometry.ts";
+import { normalizePath, resizeBox, resizePatch, simplifyPoints, sketchBounds } from "./geometry.ts";
 
 const line: CanvasNode = {
   id: "l",
@@ -22,21 +14,10 @@ const line: CanvasNode = {
   ],
 };
 const box: CanvasNode = { id: "r", type: "rect", x: 0, y: 0, width: 100, height: 50 };
-const oval: CanvasNode = { id: "e", type: "ellipse", x: 0, y: 0, width: 100, height: 50 };
-
-describe("hit testing", () => {
-  it("hits lines near the stroke, ellipses inside the curve, and the topmost node", () => {
-    expect(hitTest(line, { x: 60, y: 14 }, 3)).toBe(true);
-    expect(hitTest(line, { x: 60, y: 20 }, 3)).toBe(false);
-    expect(hitTest(oval, { x: 50, y: 25 }, 0)).toBe(true);
-    expect(hitTest(oval, { x: 2, y: 2 }, 0)).toBe(false);
-    expect(nodeAt([box, oval], { x: 50, y: 25 }, 0)?.id).toBe("e");
-  });
-});
 
 describe("resizing", () => {
   it("scales a group proportionally from the dragged handle", () => {
-    const from = nodeBounds(box);
+    const from = sketchBounds(box as Parameters<typeof sketchBounds>[0]);
     const to = resizeBox(from, "se", 100, 0, true);
     expect(to).toEqual({ x: 0, y: 0, width: 200, height: 100 });
     expect(resizePatch(box, from, to)).toEqual({ x: 0, y: 0, width: 200, height: 100 });

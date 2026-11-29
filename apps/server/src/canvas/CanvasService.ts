@@ -9,7 +9,13 @@ import {
   type CanvasSummary,
   type ProjectId,
 } from "@t3tools/contracts";
-import { applyOps, createCanvasDocument, randomNodeId } from "@t3tools/canvas/document";
+import {
+  applyOps,
+  countNodes,
+  createCanvasDocument,
+  migrateCanvasDocument,
+  randomNodeId,
+} from "@t3tools/canvas/document";
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -25,7 +31,8 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 
-const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(CanvasDocument));
+const parseJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
+const decodeDocument = Schema.decodeUnknownEffect(CanvasDocument);
 const encodeDocument = Schema.encodeEffect(fromJsonStringPretty(CanvasDocument));
 
 export interface CanvasEditResult {
@@ -108,7 +115,7 @@ const make = Effect.gen(function* () {
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
     revision: document.revision,
-    nodeCount: document.nodes.length,
+    nodeCount: countNodes(document.nodes),
     open:
       (viewers.get(keyOf({ projectId: document.projectId, canvasId: document.id }))?.count ?? 0) >
       0,
@@ -116,7 +123,10 @@ const make = Effect.gen(function* () {
 
   const readFile = Effect.fn("CanvasService.readFile")(function* (file: string) {
     if (!(yield* fs.exists(file))) return null;
-    return yield* decodeDocument(yield* fs.readFileString(file));
+    // Older files upgrade in memory; the next save writes the current version.
+    return yield* decodeDocument(
+      migrateCanvasDocument(yield* parseJson(yield* fs.readFileString(file))),
+    );
   }, Effect.mapError(storageError));
 
   const load = Effect.fn("CanvasService.load")(function* (target: CanvasTarget) {

@@ -1,19 +1,36 @@
 import {
+  type CanvasDocument,
   type CanvasError,
   type CanvasId,
+  type CanvasNodeId,
+  CanvasOp,
   OrchestratorMcpFailure,
   type ProjectId,
 } from "@t3tools/contracts";
 import { CANVAS_AGENT_GUIDE } from "@t3tools/canvas/agentGuide";
-import { randomNodeId } from "@t3tools/canvas/document";
-import { renderSvgDocument } from "@t3tools/canvas/render";
+import { countNodes, findNode, randomNodeId } from "@t3tools/canvas/document";
+import {
+  EXPORT_THEMES,
+  exportNodes,
+  exportPage,
+  INSPECT_EXPRESSION,
+} from "@t3tools/canvas/exportPage";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import * as CanvasService from "../../../canvas/CanvasService.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { loadCaller, resolveProjectId } from "../../threadAccess.ts";
-import { CanvasExportToolkit, CanvasStandardToolkit, type CanvasToolkit } from "./tools.ts";
+import {
+  CanvasExportToolkit,
+  CanvasInspectResult,
+  CanvasStandardToolkit,
+  type CanvasToolkit,
+} from "./tools.ts";
+
+const decodeInspection = Schema.decodeUnknownEffect(CanvasInspectResult);
+const decodeOps = Schema.decodeUnknownEffect(Schema.Array(CanvasOp));
 
 const toFailure = (error: CanvasError) =>
   new OrchestratorMcpFailure({
@@ -50,10 +67,57 @@ const resolveCanvas = Effect.fn("CanvasToolkit.resolveCanvas")(function* (input:
   });
 });
 
-const EXPORT_THEMES = {
-  light: { ink: "#1e1e1e", background: "#ffffff" },
-  dark: { ink: "#e8e8e8", background: "#1b1b1f" },
-} as const;
+const readCanvas = Effect.fn("CanvasToolkit.readCanvas")(function* (input: {
+  readonly projectId?: ProjectId | undefined;
+  readonly canvasId?: CanvasId | undefined;
+}) {
+  const target = yield* resolveCanvas(input);
+  const canvases = yield* CanvasService.CanvasService;
+  return yield* canvases.read(target).pipe(Effect.mapError(toFailure));
+});
+
+const nodesOf = (document: CanvasDocument, nodeId: CanvasNodeId | undefined) => {
+  const nodes = exportNodes(document.nodes, nodeId);
+  return nodes === null
+    ? Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `No node with id "${nodeId}" on this canvas.`,
+        }),
+      )
+    : Effect.succeed(nodes);
+};
+
+/** Lays the nodes out in headless Chrome: a screenshot and what the inspector measured. */
+const layOut = Effect.fn("CanvasToolkit.layOut")(function* (input: {
+  readonly document: CanvasDocument;
+  readonly nodeId: CanvasNodeId | undefined;
+  readonly scale: number | undefined;
+  readonly appearance: "light" | "dark" | undefined;
+}) {
+  const nodes = yield* nodesOf(input.document, input.nodeId);
+  const appearance = input.appearance ?? "light";
+  const page = exportPage(nodes, { theme: EXPORT_THEMES[appearance], scale: input.scale });
+  const htmlRender = yield* HtmlRender.HtmlRender;
+  const preview = yield* htmlRender
+    .preview({ html: page.html, width: page.width, appearance, evaluate: INSPECT_EXPRESSION })
+    .pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
+      ),
+    );
+  const inspection = yield* decodeInspection(preview.evaluated).pipe(
+    Effect.mapError(
+      () =>
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: "The canvas could not be measured in the browser.",
+        }),
+    ),
+  );
+  return { preview, inspection };
+});
 
 const handlers = {
   canvas_list: McpToolAccess.reads(({ projectId }) =>
@@ -68,15 +132,21 @@ const handlers = {
   ),
   canvas_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
-      const target = yield* resolveCanvas(input);
-      const canvases = yield* CanvasService.CanvasService;
-      const document = yield* canvases.read(target).pipe(Effect.mapError(toFailure));
+      const document = yield* readCanvas(input);
+      const found = input.nodeId === undefined ? null : findNode(document.nodes, input.nodeId);
+      if (input.nodeId !== undefined && found === null) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `No node with id "${input.nodeId}" on this canvas.`,
+        });
+      }
+      const nodes = found === null ? document.nodes : [found];
       return {
         canvasId: document.id,
         name: document.name,
         revision: document.revision,
-        nodes: document.nodes,
-        guide: CANVAS_AGENT_GUIDE,
+        nodes,
+        ...(input.guide === false ? {} : { guide: CANVAS_AGENT_GUIDE }),
       };
     }),
   ),
@@ -102,11 +172,20 @@ const handlers = {
           });
         }
       }
+      const ops = yield* decodeOps(input.ops).pipe(
+        Effect.mapError(
+          (error) =>
+            new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: `Invalid ops: ${error.message.slice(0, 1_500)}`,
+            }),
+        ),
+      );
       const result = yield* canvases
         .edit({
           ...target,
           batchId: randomNodeId("agent-"),
-          ops: input.ops,
+          ops,
           origin: caller ? { kind: "agent", threadId: caller.id } : { kind: "agent" },
           mode: "strict",
         })
@@ -116,37 +195,37 @@ const handlers = {
         canvasId: target.canvasId,
         revision: result.revision,
         addedIds: result.applied.flatMap((op) => (op.op === "add" ? [op.node.id] : [])),
-        nodeCount: document.nodes.length,
+        nodeCount: countNodes(document.nodes),
       };
+    }),
+  ),
+  canvas_inspect: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      const document = yield* readCanvas(input);
+      const { inspection } = yield* layOut({
+        document,
+        nodeId: input.nodeId,
+        scale: 1,
+        appearance: "light",
+      });
+      return { canvasId: document.id, revision: document.revision, ...inspection };
     }),
   ),
   canvas_export: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
-      const target = yield* resolveCanvas(input);
-      const canvases = yield* CanvasService.CanvasService;
-      const htmlRender = yield* HtmlRender.HtmlRender;
-      const document = yield* canvases.read(target).pipe(Effect.mapError(toFailure));
-      const appearance = input.appearance ?? "light";
-      const theme = EXPORT_THEMES[appearance];
-      const { svg, box } = renderSvgDocument(document.nodes, {
-        ink: theme.ink,
-        background: theme.background,
-        ...(input.area === undefined ? {} : { area: input.area, padding: 0 }),
+      const document = yield* readCanvas(input);
+      const { preview, inspection } = yield* layOut({
+        document,
+        nodeId: input.nodeId,
+        scale: input.scale,
+        appearance: input.appearance,
       });
-      const width = Math.round(Math.min(1_600, Math.max(240, box.width)));
-      const html = `<!doctype html><html><head><style>body{margin:0;background:${theme.background}}svg{display:block;width:${width}px;height:auto}</style></head><body>${svg}</body></html>`;
-      const preview = yield* htmlRender
-        .preview({ html, width, appearance })
-        .pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-          ),
-        );
       return {
         canvasId: document.id,
         revision: document.revision,
-        area: box,
+        area: inspection.area,
+        scale: inspection.scale,
+        issues: inspection.issues.slice(0, 20),
         screenshot: {
           mimeType: "image/png" as const,
           data: preview.png,
@@ -163,6 +242,7 @@ export const layerStandard = McpToolAccess.toLayer(CanvasStandardToolkit, {
   canvas_read: handlers.canvas_read,
   canvas_create: handlers.canvas_create,
   canvas_edit: handlers.canvas_edit,
+  canvas_inspect: handlers.canvas_inspect,
 });
 
 export const layerExport = McpToolAccess.toLayer(CanvasExportToolkit, {

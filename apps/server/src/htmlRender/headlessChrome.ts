@@ -163,6 +163,9 @@ const MEASURE_EXPRESSION =
 const Ignored = Schema.Unknown;
 const Navigation = Schema.Struct({ errorText: Schema.optional(Schema.String) });
 const Measured = Schema.Struct({ result: Schema.Struct({ value: Schema.Finite }) });
+const Evaluated = Schema.Struct({
+  result: Schema.Struct({ value: Schema.optional(Schema.Unknown) }),
+});
 
 // Effect's spawner names the signal that ended a child only in its error message.
 const EXIT_SIGNAL = /signal: '(SIG[A-Z0-9]+)'/;
@@ -541,7 +544,12 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       Effect.ignore,
     );
 
-    return { load, screenshot, consoleMessages, close };
+    const evaluate = (expression: string) =>
+      send("Runtime.evaluate", { expression, returnByValue: true }, Evaluated, sessionId).pipe(
+        Effect.map(({ result }) => result.value),
+      );
+
+    return { load, screenshot, evaluate, consoleMessages, close };
   });
 
   // Each capture opens one page per browser, so this note belongs to that page alone.
@@ -577,6 +585,8 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     readonly width: number;
     readonly urlFragment: string;
     readonly appearance: ThemeAppearance;
+    /** Evaluated after load; its JSON value comes back as `evaluated`. */
+    readonly evaluate?: string | undefined;
   }) {
     const path = yield* Path.Path;
     const directory = yield* scratchDirectory;
@@ -589,7 +599,10 @@ export const captureHtmlScreenshot = Effect.fn("headlessChrome.captureHtmlScreen
     const contentHeight = yield* page.load(pageBody(input.html), input.urlFragment);
     const capturedHeight = Math.max(1, Math.min(contentHeight, MAX_CAPTURE_HEIGHT));
     const png = yield* page.screenshot(capturedHeight);
+    const evaluated =
+      input.evaluate === undefined ? undefined : yield* page.evaluate(input.evaluate);
     return {
+      ...(evaluated === undefined ? {} : { evaluated }),
       png,
       contentHeight,
       capturedHeight,

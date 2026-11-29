@@ -14,30 +14,14 @@ export interface Box {
   readonly height: number;
 }
 
-export type TextMeasurer = (
-  text: string,
-  fontSize: number,
-) => { readonly width: number; readonly height: number };
+export type SketchNode = Extract<
+  CanvasNode,
+  { readonly type: "rect" | "ellipse" | "line" | "draw" }
+>;
 
-export const CANVAS_FONT_FAMILY =
-  'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-export const LINE_HEIGHT = 1.25;
+export const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Average glyph advance for the sans stack; close enough for bounds where nothing measures. */
-export const estimateText: TextMeasurer = (text, fontSize) => {
-  const lines = text.split("\n");
-  const longest = Math.max(1, ...lines.map((line) => line.length));
-  return { width: longest * fontSize * 0.56, height: lines.length * fontSize * LINE_HEIGHT };
-};
-
-export const fontSizeOf = (node: CanvasNode): number =>
-  node.type === "text"
-    ? (node.fontSize ?? CANVAS_DEFAULTS.fontSize)
-    : node.type === "rect" || node.type === "ellipse"
-      ? (node.fontSize ?? CANVAS_DEFAULTS.labelFontSize)
-      : CANVAS_DEFAULTS.fontSize;
-
-export const strokeWidthOf = (node: CanvasNode): number =>
+export const strokeWidthOf = (node: SketchNode): number =>
   node.strokeWidth ?? CANVAS_DEFAULTS.strokeWidth;
 
 function pointsBox(x: number, y: number, points: ReadonlyArray<CanvasPoint>): Box {
@@ -54,20 +38,11 @@ function pointsBox(x: number, y: number, points: ReadonlyArray<CanvasPoint>): Bo
   return { x: x + minX, y: y + minY, width: maxX - minX, height: maxY - minY };
 }
 
-/** The node's geometric box, without stroke. */
-export function nodeBounds(node: CanvasNode, measure: TextMeasurer = estimateText): Box {
-  switch (node.type) {
-    case "rect":
-    case "ellipse":
-      return { x: node.x, y: node.y, width: node.width, height: node.height };
-    case "line":
-    case "draw":
-      return pointsBox(node.x, node.y, node.points);
-    case "text": {
-      const size = measure(node.text || " ", fontSizeOf(node));
-      return { x: node.x, y: node.y, width: size.width, height: size.height };
-    }
-  }
+/** A sketch shape's geometric box in its parent's coordinates, without stroke. */
+export function sketchBounds(node: SketchNode): Box {
+  return node.type === "line" || node.type === "draw"
+    ? pointsBox(node.x, node.y, node.points)
+    : { x: node.x, y: node.y, width: node.width, height: node.height };
 }
 
 export function unionBoxes(boxes: Iterable<Box>): Box | null {
@@ -108,138 +83,6 @@ export const boxFromPoints = (a: Point, b: Point): Box => ({
   height: Math.abs(a.y - b.y),
 });
 
-function distanceToSegment(point: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lengthSquared = dx * dx + dy * dy;
-  const t =
-    lengthSquared === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared));
-  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
-}
-
-function distanceToPolyline(
-  point: Point,
-  x: number,
-  y: number,
-  points: ReadonlyArray<CanvasPoint>,
-) {
-  let best = Infinity;
-  for (let index = 1; index < points.length; index += 1) {
-    const [ax, ay] = points[index - 1]!;
-    const [bx, by] = points[index]!;
-    best = Math.min(
-      best,
-      distanceToSegment(point, { x: x + ax, y: y + ay }, { x: x + bx, y: y + by }),
-    );
-  }
-  return best;
-}
-
-/** Whether `point` hits the node; `tolerance` is in canvas units. */
-export function hitTest(
-  node: CanvasNode,
-  point: Point,
-  tolerance: number,
-  measure: TextMeasurer = estimateText,
-): boolean {
-  const reach = tolerance + strokeWidthOf(node) / 2;
-  switch (node.type) {
-    case "rect":
-    case "text":
-      return boxContains(expandBox(nodeBounds(node, measure), reach), point);
-    case "ellipse": {
-      const rx = node.width / 2 + reach;
-      const ry = node.height / 2 + reach;
-      if (rx <= 0 || ry <= 0) return false;
-      const nx = (point.x - (node.x + node.width / 2)) / rx;
-      const ny = (point.y - (node.y + node.height / 2)) / ry;
-      return nx * nx + ny * ny <= 1;
-    }
-    case "line":
-    case "draw":
-      return distanceToPolyline(point, node.x, node.y, node.points) <= reach;
-  }
-}
-
-/** Topmost node under the point, if any. */
-export function nodeAt(
-  nodes: ReadonlyArray<CanvasNode>,
-  point: Point,
-  tolerance: number,
-  measure: TextMeasurer = estimateText,
-): CanvasNode | null {
-  for (let index = nodes.length - 1; index >= 0; index -= 1) {
-    const node = nodes[index]!;
-    if (hitTest(node, point, tolerance, measure)) return node;
-  }
-  return null;
-}
-
-export function nodesInBox(
-  nodes: ReadonlyArray<CanvasNode>,
-  box: Box,
-  measure: TextMeasurer = estimateText,
-): CanvasNode[] {
-  return nodes.filter((node) => boxesIntersect(box, nodeBounds(node, measure)));
-}
-
-const round = (value: number) => Math.round(value * 100) / 100;
-
-export const translatePatch = (node: CanvasNode, dx: number, dy: number): CanvasNodePatch => ({
-  x: round(node.x + dx),
-  y: round(node.y + dy),
-});
-
-/**
- * The patch that maps a node from box `from` to box `to`, scaling positions, sizes and points.
- * Text scales its font instead of a box, by the axis that changed most.
- */
-export function resizePatch(
-  node: CanvasNode,
-  from: Box,
-  to: Box,
-  measure: TextMeasurer = estimateText,
-): CanvasNodePatch {
-  const sx = from.width === 0 ? 1 : to.width / from.width;
-  const sy = from.height === 0 ? 1 : to.height / from.height;
-  const mapX = (x: number) => round(to.x + (x - from.x) * sx);
-  const mapY = (y: number) => round(to.y + (y - from.y) * sy);
-  switch (node.type) {
-    case "rect":
-    case "ellipse":
-      return {
-        x: mapX(node.x),
-        y: mapY(node.y),
-        width: round(Math.max(1, node.width * sx)),
-        height: round(Math.max(1, node.height * sy)),
-      };
-    case "line":
-    case "draw": {
-      const bounds = nodeBounds(node, measure);
-      const originX = mapX(bounds.x);
-      const originY = mapY(bounds.y);
-      return {
-        x: originX,
-        y: originY,
-        points: node.points.map(([px, py]): CanvasPoint => [
-          round((node.x + px - bounds.x) * sx),
-          round((node.y + py - bounds.y) * sy),
-        ]),
-      };
-    }
-    case "text": {
-      const scale = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy;
-      return {
-        x: mapX(node.x),
-        y: mapY(node.y),
-        fontSize: round(Math.min(1_000, Math.max(4, fontSizeOf(node) * scale))),
-      };
-    }
-  }
-}
-
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 /** The box after dragging `handle` of `box` by (dx, dy); `keepAspect` locks the ratio. */
@@ -276,6 +119,44 @@ export function resizeBox(
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/**
+ * The patch that maps a node whose box is `from` onto `to`, both in the node's parent
+ * coordinates. Paths scale their points; text and icons keep their size and only move.
+ */
+export function resizePatch(node: CanvasNode, from: Box, to: Box): CanvasNodePatch {
+  const sx = from.width === 0 ? 1 : to.width / from.width;
+  const sy = from.height === 0 ? 1 : to.height / from.height;
+  const mapX = (x: number) => round(to.x + (x - from.x) * sx);
+  const mapY = (y: number) => round(to.y + (y - from.y) * sy);
+  switch (node.type) {
+    case "line":
+    case "draw": {
+      const bounds = sketchBounds(node);
+      return {
+        x: mapX(bounds.x),
+        y: mapY(bounds.y),
+        points: node.points.map(([px, py]): CanvasPoint => [
+          round((node.x + px - bounds.x) * sx),
+          round((node.y + py - bounds.y) * sy),
+        ]),
+      };
+    }
+    case "text":
+      return node.widthMode === "fixed" && node.width !== undefined
+        ? { x: mapX(node.x), y: mapY(node.y), width: round(Math.max(1, node.width * sx)) }
+        : { x: mapX(node.x), y: mapY(node.y) };
+    case "icon":
+      return { x: mapX(node.x), y: mapY(node.y) };
+    default:
+      return {
+        x: mapX(node.x),
+        y: mapY(node.y),
+        width: round(Math.max(1, node.width * sx)),
+        height: round(Math.max(1, node.height * sy)),
+      };
+  }
+}
+
 /** Ramer–Douglas–Peucker: drops points within `tolerance` of the simplified path. */
 export function simplifyPoints(
   points: ReadonlyArray<CanvasPoint>,
@@ -294,7 +175,14 @@ export function simplifyPoints(
     let farthestDistance = tolerance;
     for (let index = start + 1; index < end; index += 1) {
       const [px, py] = points[index]!;
-      const distance = distanceToSegment({ x: px, y: py }, { x: ax, y: ay }, { x: bx, y: by });
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lengthSquared = dx * dx + dy * dy;
+      const t =
+        lengthSquared === 0
+          ? 0
+          : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+      const distance = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
       if (distance > farthestDistance) {
         farthest = index;
         farthestDistance = distance;

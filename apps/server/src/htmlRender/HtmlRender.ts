@@ -183,6 +183,8 @@ export interface HtmlPreview {
   readonly capturedHeight: number;
   readonly consoleMessages: ReadonlyArray<HeadlessChrome.ConsoleMessage>;
   readonly missingImages?: ReadonlyArray<string>;
+  /** The JSON value of `evaluate`, when one was given. */
+  readonly evaluated?: unknown;
 }
 
 export class HtmlRender extends Context.Service<
@@ -206,6 +208,8 @@ export class HtmlRender extends Context.Service<
       input: HtmlRenderSource & {
         readonly width?: number | undefined;
         readonly appearance?: ThemeAppearance | undefined;
+        /** A page expression to evaluate after load, such as a layout measurement. */
+        readonly evaluate?: string | undefined;
       },
     ) => Effect.Effect<
       HtmlPreview,
@@ -631,6 +635,7 @@ const make = Effect.gen(function* () {
     input: HtmlRenderSource & {
       readonly width?: number | undefined;
       readonly appearance?: ThemeAppearance | undefined;
+      readonly evaluate?: string | undefined;
     },
   ) {
     const width = Math.min(
@@ -655,6 +660,7 @@ const make = Effect.gen(function* () {
         width,
         urlFragment: htmlRenderThemeFragment(theme),
         appearance,
+        evaluate: input.evaluate,
       }).pipe(Effect.provideContext(services)),
     );
     return {
