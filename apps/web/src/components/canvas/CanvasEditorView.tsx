@@ -112,6 +112,17 @@ const TOOLS = [
   { tool: "draw", key: "P", icon: Pencil, label: msg("Pen", { $context: "canvas tool" }) },
 ] as const;
 
+const RESIZE_CURSORS = {
+  n: "cursor-ns-resize",
+  s: "cursor-ns-resize",
+  e: "cursor-ew-resize",
+  w: "cursor-ew-resize",
+  nw: "cursor-nwse-resize",
+  se: "cursor-nwse-resize",
+  ne: "cursor-nesw-resize",
+  sw: "cursor-nesw-resize",
+} as const;
+
 /** The top-level node that contains `id`, which is the one that re-renders when it changes. */
 function topLevelOf(snapshot: EditorSnapshot, id: string | undefined): string | null {
   let current = id === undefined ? undefined : snapshot.index.get(id);
@@ -289,11 +300,13 @@ export function CanvasEditorView(props: CanvasTarget) {
   const cursor =
     snapshot.gesture === "pan"
       ? "cursor-grabbing"
-      : snapshot.tool === "hand"
-        ? "cursor-grab"
-        : snapshot.tool === "select"
-          ? "cursor-default"
-          : "cursor-crosshair";
+      : snapshot.resizeHandle !== null
+        ? RESIZE_CURSORS[snapshot.resizeHandle]
+        : snapshot.tool === "hand"
+          ? "cursor-grab"
+          : snapshot.tool === "select"
+            ? "cursor-default"
+            : "cursor-crosshair";
   const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
     (target.isContentEditable ||

@@ -151,6 +151,29 @@ const screen: CanvasNode = {
 };
 
 describe("CanvasEditor", () => {
+  it("shows resize cursors over handles and edges, and resizes from an edge", () => {
+    const { editor, server } = setup([
+      { id: "card", type: "frame", x: 0, y: 0, width: 100, height: 50, children: [] },
+    ]);
+    editor.select(["card"]);
+    const handleAt = (x: number, y: number) => {
+      editor.pointerHover(pointer(x, y));
+      return editor.getSnapshot().resizeHandle;
+    };
+    expect(handleAt(100, 50)).toBe("se");
+    expect(handleAt(100, 0)).toBe("ne");
+    expect(handleAt(102, 25)).toBe("e");
+    expect(handleAt(50, 49)).toBe("s");
+    expect(handleAt(50, 25)).toBeNull();
+
+    editor.pointerDown(pointer(101, 25));
+    editor.pointerMove(pointer(141, 25));
+    expect(editor.getSnapshot().resizeHandle).toBe("e");
+    editor.pointerUp(pointer(141, 25));
+    server.deliver();
+    expect(server.nodes[0]).toMatchObject({ width: 140, height: 50, widthMode: "fixed" });
+  });
+
   it("pans sideways on Shift+wheel", () => {
     const { editor } = setup();
     editor.wheel({ x: 0, y: 0, deltaX: 0, deltaY: 50, zoom: false, horizontal: true });

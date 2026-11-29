@@ -10,7 +10,7 @@ Open the right panel's **Open a surface** menu and choose **Canvas** (`C`), or r
 
 - **Frames** (`F`) are screens, cards and buttons. Turn on auto layout in the properties panel to stack children in a row or column with a gap and padding; set each side to **Fixed**, **Hug** (fit content) or **Fill** (stretch to the parent).
 - **Selecting** works like Figma: inside a top-level frame, a click picks its children; double-click goes one level deeper, and `⌘`/`Ctrl`-click picks the deepest layer. `Enter` selects the first child, `Shift+Enter` the parent. Drag a frame's name to move it.
-- **Dragging** a child of an auto layout reorders it; dragging a layer over another frame drops it inside.
+- **Dragging** a child of an auto layout reorders it; dragging a layer over another frame drops it inside. Drag a selection's edges or corners to resize it; the cursor shows the direction.
 - `Shift+A` wraps the selection in an auto-layout frame; `⌘`/`Ctrl`+`Alt`+`G` wraps it in a plain frame.
 - **Text** (`T`): click to type; double-click any text to edit it in place.
 - **Images**: paste or drop an image, or use the image button. Images are stored in the canvas, scaled to at most 1600 px.

@@ -102,6 +102,8 @@ export interface EditorSnapshot {
   readonly canUndo: boolean;
   readonly canRedo: boolean;
   readonly gesture: "none" | "pan" | "move" | "resize" | "marquee" | "create";
+  /** The resize handle being dragged, or under the pointer, for the view's cursor. */
+  readonly resizeHandle: ResizeHandle | null;
 }
 
 export interface CanvasEditorTransport {
@@ -180,6 +182,7 @@ interface PendingBatch {
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 16;
 const HANDLE_PX = 8;
+const EDGE_PX = 4;
 const DRAG_THRESHOLD_PX = 3;
 const EMPTY: Box = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -239,6 +242,7 @@ export class CanvasEditor {
   #previewOps: ReadonlyArray<CanvasOp> = [];
   #selection: ReadonlySet<string> = new Set();
   #hover: string | null = null;
+  #hoverHandle: ResizeHandle | null = null;
   #tool: CanvasTool = "select";
   #viewport: Viewport = { x: 0, y: 0, zoom: 1 };
   #viewSize = { width: 0, height: 0 };
@@ -289,6 +293,7 @@ export class CanvasEditor {
         index,
         selection: this.#selection,
         hover: this.#hover,
+        resizeHandle: gesture?.kind === "resize" ? gesture.handle : this.#hoverHandle,
         tool: this.#tool,
         viewport: this.#viewport,
         marquee: this.#marquee,
@@ -596,6 +601,16 @@ export class CanvasEditor {
         return handle;
       }
     }
+    // The edges between handles resize too, as in other design tools.
+    const topLeft = this.toScreen(box);
+    const bottomRight = this.toScreen({ x: box.x + box.width, y: box.y + box.height });
+    const near = (a: number, b: number) => Math.abs(a - b) <= EDGE_PX;
+    const withinX = screen.x >= topLeft.x && screen.x <= bottomRight.x;
+    const withinY = screen.y >= topLeft.y && screen.y <= bottomRight.y;
+    if (withinX && near(screen.y, topLeft.y)) return "n";
+    if (withinX && near(screen.y, bottomRight.y)) return "s";
+    if (withinY && near(screen.x, topLeft.x)) return "w";
+    if (withinY && near(screen.x, bottomRight.x)) return "e";
     return null;
   }
 
@@ -661,6 +676,8 @@ export class CanvasEditor {
 
   pointerDown(input: PointerInput): void {
     if (this.#editing) this.finishEditing();
+    // A drag that is not a resize must not keep a resize cursor.
+    this.#hoverHandle = null;
     const screen = { x: input.x, y: input.y };
     const point = this.toCanvas(screen);
     if (input.button === 1 || this.#spaceHeld || this.#tool === "hand") {
@@ -929,7 +946,12 @@ export class CanvasEditor {
 
   /** Hover highlights what a click would pick. */
   pointerHover(input: PointerInput): void {
-    if (this.#gesture !== null || this.#tool !== "select") {
+    const handle = this.#gesture === null && this.#tool === "select" ? this.#handleAt(input) : null;
+    if (handle !== this.#hoverHandle) {
+      this.#hoverHandle = handle;
+      this.#emit();
+    }
+    if (this.#gesture !== null || this.#tool !== "select" || handle !== null) {
       this.setHover(null);
       return;
     }
