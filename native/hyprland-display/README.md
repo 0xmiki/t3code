@@ -1,0 +1,44 @@
+# t3-display Hyprland plugin
+
+Gives agents their own headless monitors inside the user's Hyprland session and drives the windows on them without touching the user's cursor or keyboard focus.
+
+Every command refuses outputs that aren't named `T3-<id>`, so an agent can never act on the user's own screens.
+
+## Build and load
+
+The plugin only loads into the exact Hyprland it was built against. On NixOS, `<nixpkgs>` must be the channel your Hyprland comes from.
+
+```sh
+nix-build native/hyprland-display
+hyprctl plugin load "$(readlink -f result)/lib/t3-display.so"
+```
+
+A crash inside a plugin takes down the whole Hyprland session. Test changes in a nested Hyprland first.
+
+## Commands
+
+All commands are dispatchers: `hyprctl dispatch t3display:<command> <args>`. Coordinates are logical pixels relative to the display's top-left corner.
+
+| Command  | Arguments                                   | Effect                                                                    |
+| -------- | ------------------------------------------- | ------------------------------------------------------------------------- |
+| `create` | `T3-<id>,WxH[@HZ][,SCALE]`                  | Adds a headless output on its own workspace, far from the user's screens  |
+| `resize` | `T3-<id>,WxH[@HZ][,SCALE]`                  | Changes its mode                                                          |
+| `remove` | `T3-<id>`                                   | Removes it; fails while windows are open, then restores the user's cursor |
+| `click`  | `T3-<id>,x,y[,left\|right\|middle[,count]]` | Clicks the window under the point; it becomes the keyboard target         |
+| `scroll` | `T3-<id>,x,y,clicks`                        | Wheel clicks; positive scrolls down                                       |
+| `drag`   | `T3-<id>,x1,y1,x2,y2`                       | Left-button drag inside the window under the start point                  |
+| `type`   | `T3-<id>,text`                              | Types into the last clicked window, else the newest one                   |
+| `key`    | `T3-<id>,MODS,KEY`                          | One key with modifiers, e.g. `T3-a1,CTRL SHIFT,t` or `T3-a1,,Return`      |
+
+Start apps with `T3_DISPLAY=T3-<id>` in their environment. Their windows, including later dialogs, open on that display without taking focus.
+
+## What it changes in Hyprland
+
+- **Seat focus is leased.** After an injection the target surface keeps the seat's pointer and keyboard focus, because apps open menus and run shortcuts asynchronously. The user's next real input returns focus before it is delivered.
+- **No popup grabs for agent apps.** An xdg_popup grab would route the user's keyboard into the agent's menu, so menus from apps on a display get none.
+- **Agent windows stay activated**, since some apps refuse menus in inactive windows.
+- **Rules survive reloads.** The display's monitor and workspace rules are re-added after `hyprctl reload` and dropped on `remove`.
+
+## Testing in a nested Hyprland
+
+Headless outputs can fail to allocate buffers in a nested Hyprland (seen on NVIDIA). Set `T3_DISPLAY_TEST_OUTPUT=WAYLAND-1` in the nested compositor's environment to let the input commands target its window output instead. Never set it in a real session.
