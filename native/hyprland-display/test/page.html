@@ -1,0 +1,54 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>t3d {}</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px sans-serif;
+      }
+      body > * {
+        position: absolute;
+      }
+      #scroller {
+        height: 120px;
+        width: 300px;
+        overflow: auto;
+        border: 1px solid #888;
+      }
+      #scroller div {
+        height: 2000px;
+        background: linear-gradient(#fff, #69c);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Positions are fixed so the e2e script can target them; state goes to the title. -->
+    <button id="btn" style="left: 40px; top: 40px; width: 160px; height: 50px">Click me</button>
+    <input id="field" style="left: 40px; top: 120px; width: 300px; height: 30px" />
+    <div id="scroller" style="left: 40px; top: 180px"><div></div></div>
+    <input
+      id="range"
+      type="range"
+      min="0"
+      max="100"
+      value="0"
+      style="left: 40px; top: 330px; width: 300px"
+    />
+    <button id="pop" style="left: 40px; top: 450px; width: 160px; height: 40px">Open window</button>
+    <script>
+      const s = { clicks: 0, dbl: 0, right: 0, keys: "", enter: 0, scroll: 0, range: 0 };
+      const show = () => (document.title = "t3d " + JSON.stringify(s));
+      btn.onclick = () => (s.clicks++, show());
+      btn.ondblclick = () => (s.dbl++, show());
+      btn.oncontextmenu = (e) => (e.preventDefault(), s.right++, show());
+      field.oninput = () => ((s.keys = field.value), show());
+      field.onkeydown = (e) => e.key === "Enter" && (s.enter++, show());
+      scroller.onscroll = () => ((s.scroll = Math.round(scroller.scrollTop)), show());
+      range.oninput = () => ((s.range = +range.value), show());
+      pop.onclick = () => window.open("about:blank", "dialog", "popup,width=420,height=300");
+      show();
+    </script>
+  </body>
+</html>

@@ -13,7 +13,7 @@ nix-build native/hyprland-display
 hyprctl plugin load "$(readlink -f result)/lib/t3-display.so"
 ```
 
-A crash inside a plugin takes down the whole Hyprland session. Test changes in a nested Hyprland first.
+A crash inside a plugin takes down the whole Hyprland session. Run the end-to-end test (below) before loading a change into a session you are working in.
 
 ## Commands
 
@@ -35,11 +35,14 @@ Start agent apps held (e.g. blocked on a pipe), `claim` their PID, then let them
 
 ## What it changes in Hyprland
 
-- **Seat focus is leased.** After an injection the target surface keeps the seat's pointer and keyboard focus, because apps open menus and run shortcuts asynchronously. The user's next real input returns focus before it is delivered.
+- **Seat focus is leased.** After an injection the target surface keeps the seat's pointer and keyboard focus, because apps open menus and run shortcuts asynchronously. A click also hands the window keyboard focus, like a real click. The user's next real input returns focus before it is delivered.
+- **Typing waits for focus to settle.** Apps such as Chromium drop keys that arrive in the same instant as keyboard focus, so keys for a window that doesn't hold focus yet are sent 150 ms after it gets it.
 - **No popup grabs for agent apps.** An xdg_popup grab would route the user's keyboard into the agent's menu, so menus from apps on a display get none.
 - **Agent windows stay activated**, since some apps refuse menus in inactive windows.
 - **Rules survive reloads.** The display's monitor and workspace rules are re-added after `hyprctl reload` and dropped on `remove`.
 
-## Testing in a nested Hyprland
+## Testing
 
-Headless outputs can fail to allocate buffers in a nested Hyprland (seen on NVIDIA). Set `T3_DISPLAY_TEST_OUTPUT=WAYLAND-1` in the nested compositor's environment to let the input commands target its window output instead. Never set it in a real session.
+`test/run.sh` builds the plugin and a throwaway headless NixOS VM (KVM, no window) that runs its own Hyprland from your Nix store, then drives the whole lifecycle in it: create, claimed and env-routed apps, pointer and keyboard input, a menu open while the "user" types, resize, `hyprctl reload`, and remove. Each step checks that the stand-in user window kept focus and the cursor never moved. Set `T3_DISPLAY_VM_KEEP=1` to leave the VM running for debugging.
+
+For quick input experiments in a nested Hyprland instead: headless outputs can fail to allocate buffers there (seen on NVIDIA), so set `T3_DISPLAY_TEST_OUTPUT=WAYLAND-1` in the nested compositor's environment to let the input commands target its window output instead. Never set it in a real session.
