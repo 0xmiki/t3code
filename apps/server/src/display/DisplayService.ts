@@ -159,6 +159,11 @@ const make = Effect.fn("DisplayService.make")(function* (
   const displays = new Map<ThreadId, OpenDisplay>();
   const lock = yield* Semaphore.make(1);
   const changes = yield* PubSub.unbounded<DisplayState>();
+  // Names carry a tag for this server's state directory, so a server only ever cleans up the
+  // displays it made, not another T3 Code's on the same session.
+  let tagHash = 0;
+  for (const char of config.stateDir) tagHash = (tagHash * 31 + char.charCodeAt(0)) >>> 0;
+  const namePrefix = `T3-${tagHash.toString(36).slice(-4)}-`;
   let watcher: Fiber.Fiber<unknown, unknown> | null = null;
 
   const toSession = (display: OpenDisplay): DisplaySession => ({
@@ -304,7 +309,7 @@ const make = Effect.fn("DisplayService.make")(function* (
         // A fresh name every time: Hyprland remembers which workspaces belonged to a name.
         const slug = threadId.replace(/[^A-Za-z0-9]/g, "").slice(-8);
         const suffix = (yield* Random.nextIntBetween(0, 36 ** 4)).toString(36).padStart(4, "0");
-        const name = `T3-${slug}-${suffix}`;
+        const name = `${namePrefix}${slug}-${suffix}`;
         yield* dispatch(`t3display:create ${name},${target.width}x${target.height}`);
         yield* waitForOutput(name, target);
         const display: OpenDisplay = {
@@ -575,6 +580,38 @@ const make = Effect.fn("DisplayService.make")(function* (
 
   const close = (threadId: ThreadId) =>
     lock.withPermits(1)(requireDisplay(threadId).pipe(Effect.flatMap(closeLocked)));
+
+  // A server that crashed couldn't remove its displays. Its next start removes them, windows
+  // first: Hyprland moves whatever is left on a removed output onto the user's screen.
+  const removeOrphans = Effect.gen(function* () {
+    const session = yield* requireHyprland;
+    const clientsOn = (name: string) =>
+      Hyprland.requestJson(session, "clients").pipe(
+        Effect.flatMap(decodeClients),
+        Effect.orElseSucceed(() => []),
+        Effect.map((clients) => clients.filter((client) => client.workspace.name === name)),
+      );
+    const orphans = (yield* monitors(session)).filter((output) =>
+      output.name.startsWith(namePrefix),
+    );
+    for (const output of orphans) {
+      for (const verb of ["closewindow", "killwindow"]) {
+        const windows = yield* clientsOn(output.name);
+        for (const window of windows) {
+          yield* dispatch(`${verb} address:${window.address}`).pipe(Effect.ignore);
+        }
+        for (
+          let attempt = 0;
+          attempt < 30 && (yield* clientsOn(output.name)).length > 0;
+          attempt++
+        ) {
+          yield* Effect.sleep(Duration.millis(100));
+        }
+      }
+      yield* dispatch(`t3display:remove ${output.name}`);
+    }
+  });
+  yield* removeOrphans.pipe(Effect.ignore, Effect.forkIn(serviceScope));
 
   // Displays must not outlive the server: leftover outputs would sit in the user's session.
   yield* Effect.addFinalizer(() =>

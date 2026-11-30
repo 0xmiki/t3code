@@ -3,10 +3,12 @@ import * as NodeNet from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { ThreadId } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
 
 import * as ServerConfig from "../config.ts";
 import * as DisplayService from "./DisplayService.ts";
@@ -35,6 +37,12 @@ const fakeHyprland = Effect.fn("fakeHyprland")(function* (runtimeDir: string) {
       const claims = new Map<number, string>();
       let reportLaunch: (display: string) => void = () => undefined;
       const launched = new Promise<string>((resolve) => (reportLaunch = resolve));
+      const removed = new Set<string>();
+      const removalWaiters = new Map<string, () => void>();
+      const removal = (name: string) =>
+        new Promise<string>((resolve) =>
+          removed.has(name) ? resolve(name) : removalWaiters.set(name, () => resolve(name)),
+        );
       const reply = (command: string): string => {
         commands.push(command);
         if (command.startsWith("launched ")) reportLaunch(command.slice("launched ".length));
@@ -51,6 +59,8 @@ const fakeHyprland = Effect.fn("fakeHyprland")(function* (runtimeDir: string) {
           const [width, height] = args.split("x").map(Number);
           if (output) Object.assign(output, { width, height });
         } else if (verb === "remove") {
+          removed.add(name);
+          removalWaiters.get(name)?.();
           outputs.splice(
             outputs.findIndex((candidate) => candidate.name === name),
             1,
@@ -71,6 +81,7 @@ const fakeHyprland = Effect.fn("fakeHyprland")(function* (runtimeDir: string) {
         outputs,
         claims,
         launched,
+        removal,
         socket: commandSocket,
         server,
         events,
@@ -128,7 +139,7 @@ describe("DisplayService", () => {
             assert.isNull((yield* displays.state).unavailable);
 
             const session = yield* displays.open(threadId, { width: 1024, height: 768 });
-            assert.match(session.name, /^T3-[A-Za-z0-9]+-[a-z0-9]+$/);
+            assert.match(session.name, /^T3-[a-z0-9]+-[A-Za-z0-9]+-[a-z0-9]+$/);
             assert.deepStrictEqual([session.width, session.height], [1024, 768]);
             assert.include(hyprland.commands, `dispatch t3display:create ${session.name},1024x768`);
             assert.strictEqual((yield* displays.open(threadId)).name, session.name);
@@ -172,6 +183,37 @@ describe("DisplayService", () => {
             );
           }),
       );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("DisplayService after a crash", () => {
+  // Live: the cleanup runs in a forked fiber that talks to a socket.
+  it.live("removes the displays a crashed server left, and only its own", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const runtimeDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-display-orphan-" });
+      const hyprland = yield* fakeHyprland(runtimeDir);
+      hyprland.outputs.push({
+        name: "T3-zzzz-other-ab12",
+        x: 30000,
+        y: 0,
+        width: 800,
+        height: 600,
+      });
+      const layer = DisplayService.layerWithEnv({
+        XDG_RUNTIME_DIR: runtimeDir,
+        HYPRLAND_INSTANCE_SIGNATURE: "fake",
+      }).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), runtimeDir)));
+
+      // The first server never shuts down: its scope is never closed.
+      const crashed = yield* Layer.buildWithScope(layer, yield* Scope.make());
+      const { name } = yield* Context.get(crashed, DisplayService.DisplayService).open(threadId);
+
+      // The next server on the same state directory removes what it left.
+      yield* Layer.build(layer);
+      assert.strictEqual(yield* Effect.promise(() => hyprland.removal(name)), name);
+      assert.notInclude(hyprland.commands, "dispatch t3display:remove T3-zzzz-other-ab12");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
