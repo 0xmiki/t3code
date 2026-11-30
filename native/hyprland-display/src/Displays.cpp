@@ -310,6 +310,20 @@ SDispatchResult T3Display::remove(std::string args) {
 void T3Display::initDisplays() {
     auto& bus = Event::bus()->m_events;
 
+    // Reloading the plugin keeps the displays that exist; take them back over as they are.
+    for (const auto& monitor : g_pCompositor->m_realMonitors) {
+        if (!monitor->m_createdByUser || !isDisplayName(monitor->m_name))
+            continue;
+        SDisplay display;
+        display.rule.m_name        = monitor->m_name;
+        display.rule.m_resolution  = monitor->m_pixelSize;
+        display.rule.m_refreshRate = monitor->m_refreshRate;
+        display.rule.m_scale       = monitor->m_scale;
+        display.rule.m_offset      = monitor->m_position;
+        g_displays[monitor->m_name] = display;
+        applyRules(monitor->m_name, display);
+    }
+
     g_listeners.push_back(bus.monitor.added.listen([](PHLMONITOR monitor) {
         const auto it = g_displays.find(monitor->m_name);
         if (it != g_displays.end())
@@ -375,6 +389,14 @@ void T3Display::settle(const PHLMONITOR& monitor) {
             if (alpha->isBeingAnimated())
                 alpha->warp();
         });
+        // Mapping hides a new window behind a fullscreen window on the workspace it first
+        // picked, the user's, even after the plugin moved it here; recompute it for this one.
+        auto&      fullscreenAlpha = window->alpha(Desktop::View::WINDOW_ALPHA_FULLSCREEN);
+        const auto shown           = window->isBlockedByFullscreen() ? 0.F : 1.F;
+        if (fullscreenAlpha->value() != shown || fullscreenAlpha->goal() != shown) {
+            fullscreenAlpha->setValueAndWarp(shown);
+            window->updateFullscreenInputState();
+        }
         if (window->m_realPosition->isBeingAnimated())
             window->m_realPosition->warp();
         if (window->m_realSize->isBeingAnimated())

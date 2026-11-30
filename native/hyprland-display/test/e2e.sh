@@ -134,6 +134,15 @@ check "window.open lands on the display" eventually two_windows
 check "every window on the display is drawn" eventually all_visible
 user_untouched
 
+section "apps opened while the user has a fullscreen window"
+dispatch "fullscreen 0" > /dev/null # the user's focused window goes fullscreen
+launch_claimed kitty --title e2e-behind-fullscreen
+check "the app opens on the display" eventually window_on_display e2e-behind-fullscreen
+sleep 1
+check "and is drawn, not hidden as if behind the user's fullscreen window" eventually all_visible
+dispatch "fullscreen 0" > /dev/null
+user_untouched
+
 section "menus and the user's keyboard"
 dispatch "exec env T3_DISPLAY=$D GSK_RENDERER=cairo zenity --forms --title=e2e-menu --add-combo=Pick --combo-values='alpha|bravo|charlie' > /tmp/zenity.out" > /dev/null
 check "a GTK dialog with only T3_DISPLAY set opens on the display" eventually window_on_display e2e-menu
@@ -156,6 +165,11 @@ picked() { [ "$(cat /tmp/zenity.out 2> /dev/null)" = charlie ]; }
 check "the agent picks an option in its menu" eventually picked
 user_untouched
 
+section "plugin reload"
+check "the plugin unloads with a display open" equals "$($H plugin unload "$PLUGIN")" ok
+check "and loads again, taking the display back over" equals "$($H plugin load "$PLUGIN")" ok
+user_untouched
+
 section "resize and reload"
 check "resize to 1600x900" accepted "t3display:resize $D,1600x900"
 sleep 1
@@ -169,10 +183,14 @@ user_untouched
 
 section "remove"
 check "remove is refused while windows are open" refused "t3display:remove $D"
-for address in $($H clients -j | jq -r --arg d "$D" '.[] | select(.workspace.name == $d) | .address'); do
-  dispatch "closewindow address:$address" > /dev/null
-done
 no_windows() { [ "$(on_display)" = 0 ]; }
+# Like the T3 server: a polite close first, then a forced one for apps that ignore it (kitty).
+for verb in closewindow killwindow; do
+  for address in $($H clients -j | jq -r --arg d "$D" '.[] | select(.workspace.name == $d) | .address'); do
+    dispatch "$verb address:$address" > /dev/null
+  done
+  eventually no_windows && break
+done
 check "the display's windows close" eventually no_windows
 check "remove succeeds" accepted "t3display:remove $D"
 check "the display is gone" eventually display_gone
