@@ -5,8 +5,9 @@ let
   hyprlandConf = pkgs.writeText "hyprland.conf" ''
     monitor = Virtual-1, 1280x800, 0x0, 1
     monitor = , preferred, auto, 1
+    # Animations on, like most desktops: the plugin must keep agent displays from stalling mid-fade.
     animations {
-        enabled = false
+        enabled = true
     }
     misc {
         disable_hyprland_logo = true

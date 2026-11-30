@@ -351,6 +351,35 @@ void T3Display::initDisplays() {
         centerOn(window, window->m_monitor.lock());
         activate(window);
     }));
+
+    // Agent displays skip animations: a fade an idle headless output never finishes leaves a
+    // window mapped but drawn at alpha 0, and screenshots would catch frames mid-fade.
+    g_listeners.push_back(bus.render.pre.listen([](PHLMONITOR monitor) {
+        if (displayMonitor(monitor->m_name))
+            settle(monitor);
+    }));
+}
+
+void T3Display::settle(const PHLMONITOR& monitor) {
+    const auto workspace = monitor->m_activeWorkspace;
+    if (!workspace)
+        return;
+    if (workspace->m_alpha->isBeingAnimated() || workspace->m_alpha->value() != 1.F)
+        workspace->m_alpha->setValueAndWarp(1.F);
+    if (workspace->m_renderOffset->isBeingAnimated() || workspace->m_renderOffset->value() != Vector2D{})
+        workspace->m_renderOffset->setValueAndWarp(Vector2D{});
+    for (const auto& window : g_pCompositor->m_windows) {
+        if (!window->m_isMapped || window->m_fadingOut || window->m_workspace != workspace)
+            continue;
+        window->m_alpha.forEach([](auto, auto& alpha) {
+            if (alpha->isBeingAnimated())
+                alpha->warp();
+        });
+        if (window->m_realPosition->isBeingAnimated())
+            window->m_realPosition->warp();
+        if (window->m_realSize->isBeingAnimated())
+            window->m_realSize->warp();
+    }
 }
 
 void T3Display::exitDisplays() {

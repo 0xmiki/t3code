@@ -47,6 +47,7 @@ monitor() { $H monitors -j | jq -c --arg d "$D" '.[] | select(.name == $d)'; }
 monitor_mode() { monitor | jq -r '"\(.width)x\(.height) \(.activeWorkspace.name)"'; }
 monitor_x() { monitor | jq -r '.x // empty'; }
 on_display() { $H clients -j | jq --arg d "$D" '[.[] | select(.workspace.name == $d)] | length'; }
+all_visible() { [ "$($H clients -j | jq --arg d "$D" '[.[] | select(.workspace.name == $d and .visible != true)] | length')" = 0 ]; }
 window_on_display() { $H clients -j | jq -e --arg d "$D" --arg t "$1" '.[] | select(.title == $t and .workspace.name == $d)' > /dev/null; }
 page() { $H clients -j | jq -r '[.[] | select(.title | startswith("t3d "))][0].title[4:] // "{}"'; }
 page_has() { equals "$(page | jq -c "$1")" "$2"; }
@@ -94,6 +95,7 @@ page_loaded() { [ "$(page)" != "{}" ]; }
 eventually page_loaded
 sleep 1
 check "Chromium opens on the display" equals "$(on_display)" 1
+check "windows on the display are drawn (not stuck mid-fade)" eventually all_visible
 user_untouched
 
 section "pointer input (Chromium)"
@@ -129,6 +131,7 @@ section "windows the agent's app opens later"
 dispatch "t3display:click $D,120,470" > /dev/null
 two_windows() { [ "$(on_display)" = 2 ]; } # Chromium plus its new window; the entry dialog is gone
 check "window.open lands on the display" eventually two_windows
+check "every window on the display is drawn" eventually all_visible
 user_untouched
 
 section "menus and the user's keyboard"

@@ -22,6 +22,8 @@ namespace T3Display {
 
     // Displays.cpp
     void            initDisplays();
+    // Finishes any animation on the display at once.
+    void            settle(const PHLMONITOR& monitor);
     void            exitDisplays();
     SDispatchResult create(std::string args);
     SDispatchResult resize(std::string args);

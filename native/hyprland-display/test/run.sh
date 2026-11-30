@@ -2,6 +2,7 @@
 # End-to-end test of the t3-display plugin in a throwaway headless VM, so a bad build can never
 # take down the Hyprland session you are working in. Needs Nix and KVM.
 #   T3_DISPLAY_VM_KEEP=1 leaves the VM running afterwards for debugging.
+#   T3_DISPLAY_VM_PLUGIN=/nix/store/...-t3-display/lib/t3-display.so tests that build instead.
 #   native/hyprland-display/test/run.sh
 set -euo pipefail
 
@@ -17,7 +18,7 @@ fi
 [ -f "$work/id" ] || ssh-keygen -q -t ed25519 -N "" -f "$work/id" -C t3-display-vm
 
 echo "building the plugin and the VM"
-plugin=$(nix-build "$here/.." --no-out-link)/lib/t3-display.so
+plugin=${T3_DISPLAY_VM_PLUGIN:-$(nix-build "$here/.." --no-out-link)/lib/t3-display.so}
 vm=$(nix-build '<nixpkgs/nixos>' -A vm -I "nixos-config=$here/vm.nix" --no-out-link)
 cp "$here/e2e.sh" "$here/page.html" "$work/shared/"
 rm -f "$work/disk.qcow2"
