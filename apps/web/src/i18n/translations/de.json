@@ -13278,5 +13278,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Agent-Bildschirm öffnen",
+  "bb52a63f69299b8f": "Agent-Bildschirm",
+  "7c3e49ff11a20f0c": "Den Bildschirm ansehen, auf dem ein Agent in diesem Thread arbeitet.",
+  "5e0473099e331386": "Agent-Bildschirm",
+  "b112ada627eeeddf": "Der Bildschirm des Agenten",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# Fenster} other {# Fenster}}",
+  "123400bee2839b58": "Den Bildschirm des Agenten schließen?\nDie Apps darauf werden beendet.",
+  "bbe43b1628b32243": "Der Bildschirm konnte nicht geschlossen werden.",
+  "9a8c769280677ebf": "Warte auf das erste Bild…",
+  "820a00bf0085544b": "Agent-Bildschirme sind nicht verfügbar. Aktualisiere den T3 Code-Server dieser Umgebung, um sie zu nutzen.",
+  "800bcc3882bd9229": "Wenn ein Agent in diesem Thread einen Bildschirm öffnet, kannst du ihn hier ansehen.",
+  "cab823c824571871": "Bildschirm schließen",
+  "0c8acebf0abea517": "Den Bildschirm des Agenten ansehen"
 }

@@ -62,6 +62,7 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 - [Devices](./devices.md) — Live iOS Simulators, Android Emulators, physical Android devices, SSH device hosts, and Simlock pools.
 - [Visual replies and MCP apps](./html-renders.md) — Inline HTML charts/diagrams/mockups and interactive MCP Apps.
 - [Canvas](./canvas.md) — A project sketch board you and agents draw on together.
+- [Agent display](./agent-display.md) — A virtual screen an agent drives on Hyprland while you watch.
 - [SnapShots](./snap-shot.md) — Desktop window capture with accessibility text attached to drafts.
 - [Voice input](./voice-input.md) — On-device, environment, and cloud speech-to-text dictation and transcript cleanup.
 - [Prompt links](./prompt-links.md) — Shareable prefilled draft links and thread links.

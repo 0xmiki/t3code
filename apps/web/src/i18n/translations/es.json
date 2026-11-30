@@ -13273,5 +13273,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Abrir pantalla del agente",
+  "bb52a63f69299b8f": "Pantalla del agente",
+  "7c3e49ff11a20f0c": "Mira la pantalla en la que trabaja un agente de este hilo.",
+  "5e0473099e331386": "Pantalla del agente",
+  "b112ada627eeeddf": "La pantalla del agente",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# ventana} other {# ventanas}}",
+  "123400bee2839b58": "¿Cerrar la pantalla del agente?\nLas apps que hay en ella se cerrarán.",
+  "bbe43b1628b32243": "No se pudo cerrar la pantalla.",
+  "9a8c769280677ebf": "Esperando el primer fotograma…",
+  "820a00bf0085544b": "Las pantallas de agente no están disponibles. Actualiza el servidor de T3 Code de este entorno para usarlas.",
+  "800bcc3882bd9229": "Cuando un agente de este hilo abra una pantalla, podrás verla aquí.",
+  "cab823c824571871": "Cerrar pantalla",
+  "0c8acebf0abea517": "Ver la pantalla del agente"
 }

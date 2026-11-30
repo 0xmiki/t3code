@@ -13278,5 +13278,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Ouvrir l’écran de l’agent",
+  "bb52a63f69299b8f": "Écran de l’agent",
+  "7c3e49ff11a20f0c": "Regardez l’écran sur lequel travaille un agent de ce fil.",
+  "5e0473099e331386": "Écran de l’agent",
+  "b112ada627eeeddf": "L’écran de l’agent",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# fenêtre} other {# fenêtres}}",
+  "123400bee2839b58": "Fermer l’écran de l’agent ?\nSes applications seront quittées.",
+  "bbe43b1628b32243": "Impossible de fermer l’écran.",
+  "9a8c769280677ebf": "En attente de la première image…",
+  "820a00bf0085544b": "Les écrans d’agent ne sont pas disponibles. Mettez à jour le serveur T3 Code de cet environnement pour les utiliser.",
+  "800bcc3882bd9229": "Quand un agent de ce fil ouvre un écran, vous pouvez le regarder ici.",
+  "cab823c824571871": "Fermer l’écran",
+  "0c8acebf0abea517": "Regarder l’écran de l’agent"
 }

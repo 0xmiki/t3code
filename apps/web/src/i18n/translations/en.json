@@ -13286,5 +13286,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Open agent display",
+  "bb52a63f69299b8f": "Agent display",
+  "7c3e49ff11a20f0c": "Watch the screen an agent in this thread works on.",
+  "5e0473099e331386": "Agent display",
+  "b112ada627eeeddf": "The agent's display",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# window} other {# windows}}",
+  "123400bee2839b58": "Close the agent's display?\nThe apps on it quit.",
+  "bbe43b1628b32243": "Could not close the display.",
+  "9a8c769280677ebf": "Waiting for the first frame…",
+  "820a00bf0085544b": "Agent displays are unavailable. Update this environment's T3 Code server to use them.",
+  "800bcc3882bd9229": "When an agent in this thread opens a display, you can watch it here.",
+  "cab823c824571871": "Close display",
+  "0c8acebf0abea517": "Watch the agent's display"
 }

@@ -78,6 +78,7 @@ import {
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
+  MonitorPlayIcon,
   ShapesIcon,
   MonitorIcon,
   PinIcon,
@@ -1643,6 +1644,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <ShapesIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "canvas");
+      },
+    });
+  }
+
+  if (activeThread !== null) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-agent-display",
+      searchTerms: ["display", "screen", "monitor", "computer use", "agent"],
+      title: gt("Open agent display"),
+      icon: <MonitorPlayIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "display");
       },
     });
   }

@@ -13278,5 +13278,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Abrir tela do agente",
+  "bb52a63f69299b8f": "Tela do agente",
+  "7c3e49ff11a20f0c": "Veja a tela em que um agente deste tópico trabalha.",
+  "5e0473099e331386": "Tela do agente",
+  "b112ada627eeeddf": "A tela do agente",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# janela} other {# janelas}}",
+  "123400bee2839b58": "Fechar a tela do agente?\nOs apps nela serão encerrados.",
+  "bbe43b1628b32243": "Não foi possível fechar a tela.",
+  "9a8c769280677ebf": "Aguardando o primeiro quadro…",
+  "820a00bf0085544b": "As telas de agente não estão disponíveis. Atualize o servidor do T3 Code deste ambiente para usá-las.",
+  "800bcc3882bd9229": "Quando um agente deste tópico abrir uma tela, você poderá assisti-la aqui.",
+  "cab823c824571871": "Fechar tela",
+  "0c8acebf0abea517": "Assistir à tela do agente"
 }

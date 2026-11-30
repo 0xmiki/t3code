@@ -13286,5 +13286,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Otwórz ekran agenta",
+  "bb52a63f69299b8f": "Ekran agenta",
+  "7c3e49ff11a20f0c": "Oglądaj ekran, na którym pracuje agent z tego wątku.",
+  "5e0473099e331386": "Ekran agenta",
+  "b112ada627eeeddf": "Ekran agenta",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# okno} few {# okna} many {# okien} other {# okna}}",
+  "123400bee2839b58": "Zamknąć ekran agenta?\nAplikacje na nim zostaną zamknięte.",
+  "bbe43b1628b32243": "Nie udało się zamknąć ekranu.",
+  "9a8c769280677ebf": "Czekam na pierwszą klatkę…",
+  "820a00bf0085544b": "Ekrany agentów są niedostępne. Zaktualizuj serwer T3 Code w tym środowisku, aby z nich korzystać.",
+  "800bcc3882bd9229": "Gdy agent z tego wątku otworzy ekran, możesz go tu oglądać.",
+  "cab823c824571871": "Zamknij ekran",
+  "0c8acebf0abea517": "Oglądaj ekran agenta"
 }

@@ -13292,5 +13292,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "打开智能体屏幕",
+  "bb52a63f69299b8f": "智能体屏幕",
+  "7c3e49ff11a20f0c": "查看此线程中的智能体正在使用的屏幕。",
+  "5e0473099e331386": "智能体屏幕",
+  "b112ada627eeeddf": "智能体的屏幕",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, other {# 个窗口}}",
+  "123400bee2839b58": "关闭智能体的屏幕？\n屏幕上的应用将退出。",
+  "bbe43b1628b32243": "无法关闭屏幕。",
+  "9a8c769280677ebf": "正在等待第一帧…",
+  "820a00bf0085544b": "智能体屏幕不可用。请更新此环境的 T3 Code 服务器后再使用。",
+  "800bcc3882bd9229": "当此线程中的智能体打开屏幕时，你可以在这里观看。",
+  "cab823c824571871": "关闭屏幕",
+  "0c8acebf0abea517": "观看智能体的屏幕"
 }

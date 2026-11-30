@@ -13285,5 +13285,18 @@
   "6f486a9f2a43dec8": "Wrap in auto layout",
   "a17414dcd57b0c0e": "Wrap in frame",
   "aa9ab32edf8a2ea8": "Select something to edit its layout and style.",
-  "93938f243d9f5033": "Layer"
+  "93938f243d9f5033": "Layer",
+  "3b409a7a96067711": "Öppna agentens skärm",
+  "bb52a63f69299b8f": "Agentens skärm",
+  "7c3e49ff11a20f0c": "Se skärmen som en agent i den här tråden arbetar på.",
+  "5e0473099e331386": "Agentens skärm",
+  "b112ada627eeeddf": "Agentens skärm",
+  "f1b5ad84eb2e466c": "{width}×{height} · {count, plural, one {# fönster} other {# fönster}}",
+  "123400bee2839b58": "Stänga agentens skärm?\nApparna på den avslutas.",
+  "bbe43b1628b32243": "Det gick inte att stänga skärmen.",
+  "9a8c769280677ebf": "Väntar på den första bildrutan…",
+  "820a00bf0085544b": "Agentskärmar är inte tillgängliga. Uppdatera den här miljöns T3 Code-server för att använda dem.",
+  "800bcc3882bd9229": "När en agent i den här tråden öppnar en skärm kan du se den här.",
+  "cab823c824571871": "Stäng skärmen",
+  "0c8acebf0abea517": "Se agentens skärm"
 }
